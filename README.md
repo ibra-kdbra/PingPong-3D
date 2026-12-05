@@ -7,7 +7,16 @@ Four ways to play: a twelve-stage **Adventure** against AI opponents,
 **online** against a friend, local **two-player** on one screen, and the
 original **Keep-up** survival mode.
 
-**Play:** https://ibra-kdbra.github.io/PingPong-3D/
+<p align="center">
+  <a href="https://ibra-kdbra.github.io/PingPong-3D/"><img src="https://img.shields.io/badge/play-in%20your%20browser-4cc8ff?logo=github&logoColor=white" alt="Play in your browser"></a>
+  <a href="https://github.com/ibra-kdbra/PingPong-3D/actions/workflows/deploy.yml"><img src="https://github.com/ibra-kdbra/PingPong-3D/actions/workflows/deploy.yml/badge.svg" alt="Test and deploy"></a>
+  <a href="https://github.com/ibra-kdbra/PingPong-3D/stargazers"><img src="https://img.shields.io/github/stars/ibra-kdbra/PingPong-3D?style=flat&logo=github" alt="Stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+### [▶ Play now](https://ibra-kdbra.github.io/PingPong-3D/)
+
+<a href="https://ibra-kdbra.github.io/PingPong-3D/"><img src=".github/media/arenas.jpg" alt="Six of the twelve adventure arenas: Neon Hall, Moon Base, Foundry, Deep Freeze, The Machine and Glasshouse" width="100%"></a>
 
 ## Game modes
 
@@ -284,3 +293,7 @@ publishes to GitHub Pages via `.github/workflows/deploy.yml`.
 - [ ] Tournament mode: best-of-3 sets, seeded brackets
 - [ ] Replays of match points
 - [x] Gamepad support
+
+## License
+
+[MIT](LICENSE) © ibra-kdbra. If you enjoy the game, a ⭐ helps other people find it.

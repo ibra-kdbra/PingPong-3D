@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
 import path from "path";
 
-// One-file build used to publish the game as a self-contained page
-// (claude.ai artifact preview): every asset inlined, single JS chunk.
+// One-file build (npm run build:single): the whole game as a single
+// self-contained HTML page, every asset inlined, one JS chunk.
 export default {
   plugins: [react()],
   define: {
