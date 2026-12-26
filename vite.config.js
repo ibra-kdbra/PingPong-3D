@@ -9,17 +9,33 @@ export default {
     root: 'src/',
     // Env lives at the repo root, not next to index.html, so VITE_TURN_*
     // and VITE_ICE_ENDPOINT can be set in a root .env or by CI.
-    envDir: path.resolve(__dirname),
+    envDir: import.meta.dirname,
     publicDir: "../public/",
     base: './',
     resolve: {
         alias: {
-            'three-stdlib': path.resolve(__dirname, 'node_modules/three-stdlib')
+            'three-stdlib': path.resolve(import.meta.dirname, 'node_modules/three-stdlib')
         }
     },
     build: {
         outDir: '../docs',
         emptyOutDir: true,
-        sourcemap: false
+        sourcemap: false,
+        // three on its own is over the default 500 kB; scripts/check-size.mjs
+        // is what actually guards the download.
+        chunkSizeWarningLimit: 900,
+        rolldownOptions: {
+            output: {
+                // The libraries are most of the download and change only when
+                // a dependency does. In files of their own they stay cached
+                // when the game is updated.
+                codeSplitting: {
+                    groups: [
+                        { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+                        { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }
+                    ]
+                }
+            }
+        }
     }
 }
