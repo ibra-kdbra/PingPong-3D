@@ -1,0 +1,22 @@
+/*
+ * Design tokens. Dark, navy-tinted surfaces (never pure black), one accent
+ * that belongs to primary actions, secondary text tinted from the surface
+ * hue. Type: Space Grotesk (self-hosted), tabular numerals for scores.
+ */
+:root {
+  --bg: #0d1020;
+  --surface: #141a30;
+  --surface-2: #1a2140;
+  --border: #2b3357;
+  --ink: #edf0fb;
+  --ink-mute: #a3adcf;
+  --accent: #4cc8ff;
+  --accent-ink: #082436;
+  --accent-hover: #6ad4ff;
+  --good: #6fe06a;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Space Grotesk Variable", "Space Grotesk", "Avenir Next",
+    "Segoe UI", sans-serif;
+}

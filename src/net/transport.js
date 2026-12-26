@@ -261,7 +261,14 @@ async function loadPeer() {
  */
 const CHANNEL = { serialization: "json", reliable: true };
 
-function wrapConnection(conn, peer) {
+/**
+ * For phone controllers, which want the opposite: every message replaces
+ * the last, so one lost on the Wi-Fi must not hold up the ones behind it.
+ */
+export const UNORDERED = { serialization: "json", reliable: false };
+
+/** `shared`: the peer has other connections too, and outlives this one. */
+function wrapConnection(conn, peer, { shared = false } = {}) {
   const end = makeEnd();
   let open = true;
   // A closed tab never sends a clean goodbye, so the peer would sit out
@@ -270,6 +277,7 @@ function wrapConnection(conn, peer) {
   const bye = () => { try { conn.close(); } catch { /* ignore */ } };
   const unbind = () => {
     if (typeof removeEventListener === "function") removeEventListener("pagehide", bye);
+    peer.off("error", onPeerError);
   };
   if (typeof addEventListener === "function") addEventListener("pagehide", bye);
 
@@ -287,11 +295,11 @@ function wrapConnection(conn, peer) {
   // peer object also reports things that have nothing to do with this
   // match (a second guest knocking, the signalling socket dropping), and
   // ending a live game over one of those would be worse than ignoring it.
-  peer.on("error", (e) => {
+  function onPeerError(e) {
     if (conn.open) return;
     shut(failureMessage(e));
-  });
-  peer.on("disconnected", () => { /* signalling only; data channel keeps working */ });
+  }
+  peer.on("error", onPeerError);
 
   return {
     send(msg) { if (open && conn.open) conn.send(msg); },
@@ -302,10 +310,14 @@ function wrapConnection(conn, peer) {
       open = false;
       unbind();
       try { conn.close(); } catch { /* ignore */ }
-      try { peer.destroy(); } catch { /* ignore */ }
+      if (!shared) {
+        try { peer.destroy(); } catch { /* ignore */ }
+      }
       end.emitClose(reason);
     },
     get isOpen() { return open && conn.open; },
+    /** Bytes accepted but not yet sent. */
+    get backlog() { return conn.dataChannel?.bufferedAmount ?? 0; },
   };
 }
 
@@ -400,17 +412,63 @@ function openRoom(Peer, options, code, { onWaiting, onStatus }) {
   });
 }
 
+/** How long to leave the broker alone before asking for the room back. */
+const REOPEN_MS = 2000;
+
+/**
+ * Open a room that any number of guests may come and go from, for phone
+ * controllers. Who may stay is the caller's business. Losing the broker
+ * doesn't touch phones already connected, and the room is asked for again
+ * until it is back, so that one that drops can find its way home.
+ */
+export async function createPeerHub(code, { onOpen, onGuest, onStatus, onFail }) {
+  const Peer = await loadPeer();
+  const peer = new Peer(peerIdFor(code), await peerOptions());
+  let closed = false;
+  let reopen = 0;
+  const close = () => {
+    closed = true;
+    clearTimeout(reopen);
+    try { peer.destroy(); } catch { /* ignore */ }
+  };
+  peer.on("open", () => onOpen?.());
+  peer.on("connection", (conn) => {
+    const candidates = new Set();
+    watchCandidates(conn, candidates);
+    conn.on("open", () => {
+      if (closed) conn.close();
+      else onGuest(wrapConnection(conn, peer, { shared: true }));
+    });
+    conn.on("error", (e) => onStatus?.(failureMessage(e, candidates)));
+  });
+  peer.on("disconnected", () => {
+    if (closed) return;
+    clearTimeout(reopen);
+    reopen = setTimeout(() => {
+      try { peer.reconnect(); } catch { /* destroyed */ }
+    }, REOPEN_MS);
+  });
+  peer.on("error", (e) => {
+    // "Taken" is our own ghost: the broker hasn't noticed us leave yet.
+    if (closed || e?.type === "unavailable-id") return;
+    if (!FATAL.has(e?.type)) return onStatus?.(describeError(e));
+    close();
+    onFail?.(describeError(e));
+  });
+  return { close };
+}
+
 /**
  * Join a room. Two attempts: the normal one, then — if that failed on the
  * network rather than on the room being absent — a relay-only retry.
  * Forcing relay is worth a second attempt because the common failure is
  * not "no path exists" but "the browser picked a path that doesn't work".
  */
-export async function createPeerGuest(code, { onStatus } = {}) {
+export async function createPeerGuest(code, { onStatus, channel = CHANNEL } = {}) {
   const Peer = await loadPeer();
   const direct = await peerOptions();
   try {
-    return await joinRoom(Peer, direct, code, { onStatus });
+    return await joinRoom(Peer, direct, code, { onStatus, channel });
   } catch (first) {
     // No point relaying if the room isn't there, or if the browser can't
     // do this at all.
@@ -418,7 +476,7 @@ export async function createPeerGuest(code, { onStatus } = {}) {
     onStatus?.("Retrying through a relay…");
     const relayed = await peerOptions({ relayOnly: true });
     try {
-      return await joinRoom(Peer, relayed, code, { onStatus });
+      return await joinRoom(Peer, relayed, code, { onStatus, channel });
     } catch (second) {
       throw new Error(second.message || first.message, { cause: second });
     }
@@ -433,7 +491,7 @@ const hasRelay = (options) =>
 /** Errors that a relay retry cannot possibly fix. */
 const NO_RETRY = new Set(["peer-unavailable", "browser-incompatible", "invalid-id", "invalid-key"]);
 
-function joinRoom(Peer, options, code, { onStatus }) {
+function joinRoom(Peer, options, code, { onStatus, channel }) {
   return new Promise((resolve, reject) => {
     const peer = new Peer(options);
     const candidates = new Set();
@@ -454,7 +512,7 @@ function joinRoom(Peer, options, code, { onStatus }) {
       } catch {
         /* ignore */
       }
-      reject({ message: failureMessage(err, candidates), fatal: NO_RETRY.has(err?.type) });
+      reject({ message: failureMessage(err, candidates), type: err?.type, fatal: NO_RETRY.has(err?.type) });
     };
     timer = setTimeout(
       () =>
@@ -467,7 +525,7 @@ function joinRoom(Peer, options, code, { onStatus }) {
     );
     peer.on("open", () => {
       onStatus?.("Reaching the room…");
-      const conn = peer.connect(peerIdFor(code), CHANNEL);
+      const conn = peer.connect(peerIdFor(code), channel);
       watchCandidates(conn, candidates);
       conn.on("open", () => {
         settled = true;

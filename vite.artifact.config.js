@@ -7,6 +7,8 @@ export default {
   plugins: [react()],
   define: {
     __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')),
+    // One file has no phone page of its own; pairing sends phones to the site's.
+    __PAD_PAGE__: JSON.stringify("https://ibra-kdbra.github.io/PingPong-3D/pad.html"),
   },
   root: "src/",
   publicDir: "../public/",

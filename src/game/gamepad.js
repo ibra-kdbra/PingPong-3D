@@ -9,6 +9,9 @@
  * Everything here that decides what a controller means is plain data in,
  * plain data out, so it is tested in Node like the match engine. The only
  * browser calls are getPads() and rumble().
+ *
+ * A paired phone (src/phone) is one more controller in the same list, so
+ * the rest of the game never has to ask which it is dealing with.
  */
 
 /** Button indices in the W3C "standard" layout (Xbox names). */
@@ -72,6 +75,10 @@ export function readPad(gp) {
   };
 }
 
+const slid = (drag) => (drag ? Math.hypot(drag.dx, drag.dy) : 0);
+const strongerDrag = (a, b) => (slid(b) > slid(a) ? b : a);
+const effortOf = (s) => Math.hypot(s.lx, s.ly) + Math.hypot(s.rx, s.ry) + slid(s.drag);
+
 /**
  * Several controllers read as one: the stronger push on each stick, any
  * button held on any of them. In the one-player modes every connected
@@ -82,15 +89,16 @@ export function mergePads(snaps) {
   if (snaps.length === 0) return null;
   if (snaps.length === 1) return snaps[0];
   const out = { ...snaps[0] };
-  let lead = Math.hypot(out.lx, out.ly) + Math.hypot(out.rx, out.ry);
+  let lead = effortOf(out);
   for (const s of snaps.slice(1)) {
     if (Math.hypot(s.lx, s.ly) > Math.hypot(out.lx, out.ly)) { out.lx = s.lx; out.ly = s.ly; }
     if (Math.hypot(s.rx, s.ry) > Math.hypot(out.rx, out.ry)) { out.rx = s.rx; out.ry = s.ry; }
     for (const k of ["a", "b", "curve", "loop", "chop", "back", "start", "up", "down", "left", "right"]) {
       out[k] = out[k] || s[k];
     }
-    const effort = Math.hypot(s.lx, s.ly) + Math.hypot(s.rx, s.ry);
+    const effort = effortOf(s);
     if (effort > lead) { lead = effort; out.index = s.index; out.id = s.id; }
+    if (s.drag) out.drag = out.drag ? strongerDrag(out.drag, s.drag) : s.drag;
   }
   return out;
 }
@@ -127,13 +135,17 @@ export function resetPadPlayer(p) {
   Object.assign(p, createPadPlayer());
 }
 
+const NO_DRAG = { dx: 0, dy: 0, loft: 0 };
+
 /** Gentle near centre, full speed at full tilt: fine placement and fast cover. */
 const response = (v) => Math.sign(v) * Math.abs(v) ** 1.5;
 
 /**
  * Advance one player's controller for a frame.
  *
- *  snap     that player's readPad() result, or null if none is connected
+ *  snap     that player's readPad() result, or null if none is connected.
+ *           A phone's also has drag: how far the thumb slid this frame
+ *           ({dx, dy}, in pointer units) and the loft it is holding
  *  dt       seconds since the last frame
  *  keepup   keep-up mode: the left stick moves the paddle up and down as
  *           well, and there is no stepping (there is no table to step to)
@@ -170,7 +182,8 @@ export function drivePadPlayer(p, snap, dt, { keepup = false, from = { x: 0, y: 
     p.step = clamp(ly + (snap.down ? 1 : 0) - (snap.up ? 1 : 0), -1, 1);
   }
 
-  const moving = moveX !== 0 || moveY !== 0 || snap.rx !== 0 || snap.ry !== 0;
+  const { dx, dy, loft } = snap.drag || NO_DRAG;
+  const moving = moveX !== 0 || moveY !== 0 || snap.rx !== 0 || snap.ry !== 0 || dx !== 0 || dy !== 0;
   if (moving && !p.active) {
     p.active = true;
     p.baseX = clamp(from.x, -1, 1);
@@ -178,15 +191,15 @@ export function drivePadPlayer(p, snap, dt, { keepup = false, from = { x: 0, y: 
   }
   if (!p.active) return p;
 
-  p.baseX = clamp(p.baseX + moveX * MOVE_SPEED * dt, -1, 1);
+  p.baseX = clamp(p.baseX + moveX * MOVE_SPEED * dt + dx, -1, 1);
   p.x = clamp(p.baseX + snap.rx * SWING, -1, 1);
   if (keepup) {
-    p.baseY = clamp(p.baseY + moveY * MOVE_SPEED * dt, -1, 1);
+    p.baseY = clamp(p.baseY + moveY * MOVE_SPEED * dt + dy, -1, 1);
     p.y = clamp(p.baseY + snap.ry * SWING, -1, 1);
   } else {
     // At the table height is loft, not position: the right stick sets it
     // and it settles back to a neutral drive when you let go.
-    p.y = snap.ry;
+    p.y = clamp(snap.ry + loft, -1, 1);
   }
   return p;
 }
@@ -198,6 +211,7 @@ export function drivePadPlayer(p, snap, dt, { keepup = false, from = { x: 0, y: 
  */
 export function padLabels(id = "") {
   const s = id.toLowerCase();
+  if (isPhone(id)) return { curve: "Curve", loop: "Loop", chop: "Chop", start: "Pause", back: "Mute" };
   if (/054c|dualsense|dualshock|playstation/.test(s)) {
     return { curve: "L1/R1", loop: "R2", chop: "L2", start: "Options", back: "Create" };
   }
@@ -207,13 +221,20 @@ export function padLabels(id = "") {
   return { curve: "LB/RB", loop: "RT", chop: "LT", start: "Start", back: "Back" };
 }
 
-/** Connected controllers, in connection order. Never throws. */
+/** Is this controller somebody's phone? (its id, from src/phone/phonePad.js) */
+export const isPhone = (id) => id === "phone";
+export const padName = (id) => (isPhone(id) ? "phone" : "controller");
+
+/** Paired phones, kept up to date by src/phone/host.js. */
+export const phonePads = [];
+
+/** Connected controllers in connection order, then phones. Never throws. */
 export function getPads() {
   try {
     const list = navigator.getGamepads ? navigator.getGamepads() : [];
-    return Array.from(list || []).filter((gp) => gp && gp.connected);
+    return [...Array.from(list || []).filter((gp) => gp && gp.connected), ...phonePads];
   } catch {
-    return [];
+    return [...phonePads];
   }
 }
 

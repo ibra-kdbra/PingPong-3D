@@ -9,7 +9,7 @@ export default [
     files: ["**/*.{js,jsx,mjs}"],
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { ...globals.browser, __BUILD_ID__: "readonly" },
+      globals: { ...globals.browser, __BUILD_ID__: "readonly", __PAD_PAGE__: "readonly" },
     },
     plugins: { "react-hooks": hooks },
     // Only the two rules that find bugs. The plugin's newer compiler rules

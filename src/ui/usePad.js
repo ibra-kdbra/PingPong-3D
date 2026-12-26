@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { getPads, readPad, mergePads } from "../game/gamepad.js";
 import { useStore } from "../game/store.js";
+import { usePhones } from "../phone/status.js";
 
 /**
  * Connected controllers, for the parts of the UI that describe controls.
@@ -143,13 +144,19 @@ export function usePadShortcuts() {
     window.addEventListener("mousemove", onMove);
 
     // A new screen while navigating by controller starts on its main action.
-    const unsub = useStore.subscribe((state, before) => {
-      if (state.phase === before.phase || state.phase === "playing") return;
+    const land = () => {
       if (!document.body.classList.contains("pad-nav")) return;
       requestAnimationFrame(() => {
         const list = focusables();
         if (!list.includes(document.activeElement)) preferred(list)?.focus();
       });
+    };
+    const unsub = useStore.subscribe((state, before) => {
+      if (state.phase !== before.phase && state.phase !== "playing") land();
+    });
+    // The pairing screen opens over the menu or the pause without changing it.
+    const unsubPairing = usePhones.subscribe((state, before) => {
+      if (state.pairing !== before.pairing) land();
     });
 
     return () => {
@@ -157,6 +164,7 @@ export function usePadShortcuts() {
       window.removeEventListener("pointerdown", unmark);
       window.removeEventListener("mousemove", onMove);
       unsub();
+      unsubPairing();
     };
   }, []);
 }

@@ -4,7 +4,7 @@ import { STAGES } from "../game/stages.js";
 import { useStore, useLevel } from "../game/store.js";
 import { PauseIcon, PlayIcon, SoundIcon, MutedIcon, StepInIcon, StepBackIcon } from "./icons.jsx";
 import { touchHeld, releaseTouch, prefersTouch } from "../game/touchControls.js";
-import { padLabels } from "../game/gamepad.js";
+import { isPhone, padLabels } from "../game/gamepad.js";
 import { usePadStatus } from "./usePad.js";
 
 function Lives() {
@@ -137,6 +137,17 @@ function MatchHUD() {
 /** A controller's row of the legend, in that controller's own button names. */
 function PadRow({ tag, id }) {
   const l = padLabels(id);
+  if (isPhone(id)) {
+    return (
+      <div className="legend-row">
+        <span className="legend-tag">{tag}</span>
+        <span>drag on the phone to move</span>
+        <span>swipe fast to smash</span>
+        <span>slide up to lob</span>
+        <span>hold Curve, Loop or Chop through the hit</span>
+      </div>
+    );
+  }
   return (
     <div className="legend-row">
       <span className="legend-tag">{tag}</span>
@@ -328,11 +339,15 @@ function TouchControls() {
 /** A controller arriving or leaving says so, briefly. */
 function PadToast() {
   const count = usePadStatus((state) => state.count);
+  const phones = usePadStatus((state) => state.ids.filter(isPhone).length);
+  const [seenPhones, setSeenPhones] = useState(phones);
   const [toast, setToast] = useState(null);
   const [seen, setSeen] = useState(count);
   if (count !== seen) {
     setSeen(count);
-    setToast({ id: Date.now(), text: count > seen ? "Controller connected" : "Controller disconnected" });
+    setSeenPhones(phones);
+    const what = phones !== seenPhones ? "Phone" : "Controller";
+    setToast({ id: Date.now(), text: `${what} ${count > seen ? "connected" : "disconnected"}` });
   }
   useEffect(() => {
     if (!toast) return;

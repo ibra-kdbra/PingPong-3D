@@ -165,6 +165,44 @@ game this is acceptable and stated. Everything the guest receives is
 treated as data (no code, no HTML). Room codes are unguessable enough
 for a game; no personal data is exchanged beyond a display name.
 
+## Phones as controllers
+
+A phone used as a controller connects over the same PeerJS transport, but
+to its own peer on the game's page, separate from any online match. The
+code lives in `src/phone/`, and both can run at once.
+
+**A phone is a gamepad.** `phonePad.js` presents a paired phone as an
+ordinary `Gamepad` object in the list `getPads()` returns, so menus, the
+match, keep-up, two players, online play, rumble and pausing on disconnect
+work without knowing phones exist. The one addition is `drag`: how far the
+thumb slid since the last frame, which moves the paddle the way a mouse does.
+
+| msg | from | when | payload |
+| --- | --- | --- | --- |
+| `hello` | phone | once | `{ v, id }` — protocol version, the phone's own secret id |
+| `in` | phone | on change, 20 Hz for drags held back by a slow link, 4 Hz when idle | `{ n, x, y, d, b }` — number, total distance slid, thumb down, buttons |
+| `away` / `bye` | phone | page hidden / leaving | `{ n }` / – |
+| `view` | game | on change, 1 Hz | `{ v, n, show, keepup, who, muted }` — what the phone should display |
+| `buzz` | game | on a hit | `{ ms }` |
+| `no` | game | refused or removed | `{ why }` |
+
+- **The channel is unordered** here, unlike a match: one lost packet must
+  not hold up the thumb positions behind it. So every `in` carries the whole
+  state (the *total* distance and every button), and anything overtaken is
+  dropped. Losing one costs nothing; the next says it all again.
+- **Movement is smoothed over about 30 ms.** Wi-Fi delivers packets in
+  clumps, and swing speed decides how hard a shot is, so an even swipe has
+  to arrive as an even swing. All of the distance is always delivered.
+- **Silence** for 2.5 s puts a phone offline and pauses the game. Its seat is
+  kept, so whoever was player 1 comes back as player 1.
+
+**Who can connect.** The key in the QR code is 100 random bits, new for
+every room, and sits after the `#`, which browsers never send to a server.
+New phones are let in only while the pairing screen is open. A phone that
+is already paired can return with the id it introduced itself with. Every
+message is checked for shape and range before use, and all a phone can do
+is press controller buttons. When the last phone leaves, the room closes.
+
 ## Testing
 
 `src/net/session.js` (host/guest logic, serialisation, smoothing) is

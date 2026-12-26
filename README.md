@@ -43,7 +43,8 @@ notes: [NETPLAY.md](NETPLAY.md).
 Same screen, same table. Player 1 steers with the mouse (height aims the
 shot: high lobs, low drives). Player 2 moves with `A`/`D` and aims with
 `W`/`S`. With controllers, the first one connected plays for player 1 and
-the second for player 2. First to 7.
+the second for player 2. No controllers? [Two phones](#your-phone-as-a-controller)
+will do. First to 7.
 
 ### Keep-up
 The solo survival mode: keep the ball on your paddle through 8 levels of
@@ -132,6 +133,33 @@ Nintendo controllers show their own button names in the game (L1/R1, R2,
 L2 and L/R, ZR, ZL). If a controller disconnects mid-point, the game
 pauses. In keep-up there's no table to step to, so the left stick moves
 the paddle up and down as well.
+
+### Your phone as a controller
+
+Choose **Use your phone as a controller** in the menu or the pause screen
+and scan the code with the phone's camera. It opens a small web page, so
+there is nothing to install. One phone plays every mode, menus included;
+a second one makes it two players.
+
+| On the phone | Does |
+| --- | --- |
+| **Drag** on the big area | Move the paddle, like a laptop's touchpad: it's how far you slide that counts, not where you touch |
+| **Swipe fast** | Smash |
+| **Slide up** and hold | Lob |
+| **▲ ▼** | Step in / back |
+| **Curve / Loop / Chop** | Hold through the hit |
+| **Up, Down, OK, Back** | In menus |
+
+You can look at the big screen the whole time: nothing on the phone needs
+aiming at. It buzzes on your hits where the browser allows it (Android;
+iPhones don't let web pages vibrate). Locking the phone, taking a call or
+losing Wi-Fi pauses the game, and the phone takes its place again by itself.
+
+The phone talks straight to the computer, the same way
+[online play](#if-online-play-wont-connect) does, so being on the same
+Wi-Fi is best. If it can't connect there, a guest network that keeps
+devices apart is the usual reason. The code is new each time and only
+lets phones in while the pairing screen is open.
 
 ### Footwork
 
@@ -233,6 +261,7 @@ set to reduce motion. Switching tabs mid-rally pauses the game.
 | Left button + swing / right button / `Space` | Brush (curve) / loop / chop |
 | `W` `S`, arrow keys, or mouse wheel | Step in / back (wheel only, in two-player) |
 | Controller | Left stick move and step · right stick swing and loft · LB/RB curve · RT loop · LT chop — see [Controllers](#controllers) |
+| Phone as a controller | Drag to move, swipe fast to smash, slide up to lob — see [Your phone as a controller](#your-phone-as-a-controller) |
 | ▲ ▼ buttons (touch screens) | Hold to step in / back |
 | Curve / Loop / Chop buttons (touch screens) | Hold through the hit to curve (while swiping across) / loop / chop |
 | `A` `D` / `W` `S` / `R` `F` / `Shift` `E` `Q` | Player 2 move / aim / step / brush, loop, chop |
@@ -246,7 +275,7 @@ Download [Node.js](https://nodejs.org/en/download/), then:
 ```bash
 npm install     # first time only
 npm run dev     # local dev server
-npm test        # engine, timing, controller and online tests
+npm test        # engine, timing, controller, phone and online tests
 npm run build   # production build (outputs to docs/)
 npm run preview # preview the production build
 npm run check   # everything a pull request must pass: lint, tests, build, size
@@ -280,9 +309,18 @@ src/
 │   ├── transport.js  # PeerJS (WebRTC) transport + in-process loopback
 │   ├── session.js    # host-authoritative session: inputs, snapshots, events
 │   └── current.js    # the live connection (outside React state)
+├── phone/
+│   ├── protocol.js   # the pairing key, the link, and message checking
+│   ├── phonePad.js   # a paired phone as an ordinary controller
+│   ├── seats.js      # the game's side: who is paired, who has gone quiet
+│   ├── remote.js     # the phone's side: connection, retries, thumb and buttons
+│   ├── host.js       # wires the seats into the running game
+│   └── status.js     # what the screens show about phones
 ├── ui/
 │   ├── HUD.jsx       # mode-aware HUD: scoreboard, lives, combo, banners
 │   ├── Screens.jsx   # menu, adventure map, online lobby, pause, endings
+│   ├── PhoneScreen.jsx # pairing: QR code and connected phones
+│   ├── PadApp.jsx    # the page a phone opens (pad.html)
 │   ├── Logo.jsx      # the mark, inline SVG
 │   ├── icons.jsx     # inline SVG icons
 │   ├── Fallback.jsx  # no WebGL, or something failed to load
@@ -295,6 +333,7 @@ tests/
 ├── techniques.test.mjs # brush curve, loop, chop, compensation
 ├── depth.test.mjs      # footwork: depth, reach, the volley rule, AI stepping
 ├── gamepad.test.mjs    # controllers: deadzones, sticks, stepping, players
+├── phone.test.mjs      # phones: pairing, dropping out and back, swipe feel
 ├── timing.test.mjs     # the same swing, camera and wind at 30 to 240 fps
 ├── validation.test.mjs # whole matches on every stage: sane, finite, winnable
 └── net.test.mjs        # online: handshake, inputs, snapshots, pauses, rematch
@@ -308,6 +347,7 @@ Deploys: every push to `main` builds, tests and publishes to GitHub Pages via `.
 - [ ] Tournament mode: best-of-3 sets, seeded brackets
 - [ ] Replays of match points
 - [x] Gamepad support
+- [x] Phones as controllers
 
 ## License
 
