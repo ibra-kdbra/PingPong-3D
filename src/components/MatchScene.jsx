@@ -10,6 +10,7 @@ import { touchHeld, releaseTouch } from "../game/touchControls.js";
 import { padPlayers, rumble } from "../game/gamepad.js";
 import { net } from "../net/current.js";
 
+const NO_KEYS = {};
 const HALF_W = TABLE.WIDTH / 2;
 const HALF_L = TABLE.LENGTH / 2;
 /** How far the mouse drives the player paddle sideways. */
@@ -234,7 +235,8 @@ export default function MatchScene() {
     // back — the one depth control that needs no second hand, so it works
     // in versus too, where the keyboard belongs to player 2.
     const wheel = (e) => {
-      if (useStore.getState().phase !== "playing") return;
+      const game = useStore.getState();
+      if (game.phase !== "playing" || game.phones[0] || (mode === "versus" && game.keyboardP1)) return;
       e.preventDefault();
       const d = depth.current;
       d.p1Want = clampDepth(d.p1Want + Math.sign(e.deltaY) * DEPTH_NOTCH);
@@ -276,18 +278,34 @@ export default function MatchScene() {
     const game = useStore.getState();
     // Player 1 aims with the mouse (or a finger), or with a controller
     // while it has the paddle; PadInput has already read it this frame.
-    const pad1 = padPlayers[0];
+    const dt = Math.min(rawDelta, 1 / 30);
+    const keyboard = mode === "versus" && game.keyboardP1;
+    if (keyboard && game.phase === "playing") {
+      // P2 explicitly freed the keys. Use the same speeds and buttons
+      // as the far paddle, with height in pointer units for the camera.
+      const k = keys.current;
+      const clamp = (v) => Math.max(-1, Math.min(1, v));
+      keyboard.active = true;
+      keyboard.x = clamp(keyboard.x + (k.right - k.left) * P2_SPEED * dt / P1_RANGE);
+      keyboard.y = clamp(keyboard.y + (k.up - k.down) * 2 * dt / 1.4);
+      keyboard.step = k.p2back - k.p2fwd;
+      keyboard.curve = k.p2brush;
+      keyboard.loop = k.p2loop;
+      keyboard.chop = k.p2chop;
+    }
+    const pad1 = keyboard || game.phones[0]?.pad || padPlayers[0];
     const pointer = pad1.active ? pad1 : state.pointer;
     const targetX = pointer.x * P1_RANGE;
     if (game.phase !== "playing") {
       // Track the paddle even while paused so the first resumed frame
       // doesn't see a huge position delta as swing velocity.
       prevP1.current = targetX;
+      if (game.phones[1] && mode === "versus") input.p2x = 0;
       accumulator.current = 0;
       return;
     }
-    const dt = Math.min(rawDelta, 1 / 30);
-    const k = keys.current;
+    const k = game.phones[0] || keyboard ? NO_KEYS : keys.current;
+    const touch = game.phones[0] || keyboard ? NO_KEYS : touchHeld;
 
     // Player 1: mouse. x position, swing velocity, loft from mouse height;
     // hold the left button (or the Curve button) while swinging to brush,
@@ -300,22 +318,22 @@ export default function MatchScene() {
     prevP1.current = targetX;
     input.p1x = targetX;
     input.p1aim = Math.max(-1, Math.min(1, pointer.y * 1.4));
-    input.p1spin = k.lmb || touchHeld.curve || pad1.curve
+    input.p1spin = k.lmb || touch.curve || pad1.curve
       ? Math.sign(input.p1vx) * Math.min(Math.abs(input.p1vx) / 22, 1)
       : 0;
     // Mouse and keyboard, or the touch buttons; loop wins if both are held,
     // as it does with the right button and Space.
-    input.p1tech = k.rmb || touchHeld.loop || pad1.loop
+    input.p1tech = k.rmb || touch.loop || pad1.loop
       ? TECH.LOOP
-      : k.space || touchHeld.chop || pad1.chop ? TECH.CHOP : TECH.DRIVE;
+      : k.space || touch.chop || pad1.chop ? TECH.CHOP : TECH.DRIVE;
 
     // Depth: keys walk where you want to stand, the wheel jumps it, and
     // the paddle glides there. The camera follows, so stepping back is
     // felt as a step back rather than seen as a paddle shrinking.
     const d = depth.current;
     // Keys, the on-screen step buttons or the controller, whichever is held.
-    const fwd = k.fwd || touchHeld.fwd;
-    const back = k.back || touchHeld.back;
+    const fwd = k.fwd || touch.fwd;
+    const back = k.back || touch.back;
     const walk = Math.max(-1, Math.min(1, (back ? 1 : 0) - (fwd ? 1 : 0) + pad1.step));
     d.p1Want = clampDepth(d.p1Want + walk * DEPTH_WALK * dt);
     d.p1 = glide(d.p1, d.p1Want, DEPTH_GLIDE * dt);
@@ -326,7 +344,8 @@ export default function MatchScene() {
     // Q chops, R/F step in and back — or the second controller, which
     // plays exactly like player 1's. Whichever was used last has the paddle.
     if (mode === "versus") {
-      const pad2 = padPlayers[1];
+      const k = game.phones[1] ? NO_KEYS : keys.current;
+      const pad2 = game.phones[1]?.pad ?? padPlayers[1];
       if (k.left || k.right || k.up || k.down) pad2.active = false;
       if (pad2.active) {
         const x = pad2.x * P1_RANGE;
@@ -417,7 +436,9 @@ export default function MatchScene() {
         lunge.current[e.a - 1] = 1;
         // The hitter's controller feels it: a tap, or a thump for a smash.
         const hitter = e.a === myPlayer ? padPlayers[0] : mode === "versus" ? padPlayers[1] : null;
-        if (hitter?.active) {
+        const phone = mode === "versus" || e.a === 1 ? game.phones[e.a - 1] : null;
+        if (phone) phone.rumble(0.2, 0.6, e.b > 34 ? 140 : 60);
+        else if (hitter?.active && !(keyboard && e.a === 1)) {
           if (e.b > 34) rumble(hitter.index, 0.8, 1, 140);
           else rumble(hitter.index, 0.2, 0.6, 60);
         }

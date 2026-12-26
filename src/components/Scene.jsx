@@ -26,7 +26,9 @@ const DEPTH_FOLLOW = 0.85;
 function CameraRig({ base, look, mirror = false, follow = false }) {
   useFrame((state, delta) => {
     const { camera } = state;
-    const pointer = padPlayers[0].active ? padPlayers[0] : state.pointer;
+    const { phones, mode, keyboardP1 } = useStore.getState();
+    const pad = (mode === "versus" && keyboardP1) || phones[0]?.pad || padPlayers[0];
+    const pointer = pad.active ? pad : state.pointer;
     if (import.meta.env.DEV) window.__camera = camera;
     camera.position.x = MathUtils.lerp(
       camera.position.x,

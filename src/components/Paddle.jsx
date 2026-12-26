@@ -41,7 +41,9 @@ export default function Paddle() {
       pong(v);
       // A controller feels the ball land on the paddle, harder for harder hits.
       const pad = padPlayers[0];
-      if (pad.active) rumble(pad.index, Math.min(v / 30, 0.6), 0.5, 50);
+      const phone = useStore.getState().phones[0];
+      if (phone) phone.rumble(Math.min(v / 30, 0.6), 0.5, 50);
+      else if (pad.active) rumble(pad.index, Math.min(v / 30, 0.6), 0.5, 50);
     },
   }));
 
@@ -56,7 +58,8 @@ export default function Paddle() {
 
   useFrame((state, delta) => {
     // The mouse, or a controller while it has the paddle (see PadInput).
-    const pointer = padPlayers[0].active ? padPlayers[0] : state.pointer;
+    const pad = useStore.getState().phones[0]?.pad ?? padPlayers[0];
+    const pointer = pad.active ? pad : state.pointer;
     const x = pointer.x * REACH_X;
     const y = pointer.y * REACH_Y;
     tilt.current = MathUtils.lerp(

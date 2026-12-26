@@ -4,6 +4,7 @@ import { useStore } from "../game/store.js";
 import { useState } from "react";
 import { LockIcon, CheckIcon, BackIcon, StarIcon } from "./icons.jsx";
 import { usePadStatus } from "./usePad.js";
+import { PhoneButton, PhoneSetup } from "./Phones.jsx";
 import Logo from "./Logo.jsx";
 
 const MAX_STARS = STAGES.length * 3;
@@ -26,11 +27,15 @@ function MenuScreen() {
   const stars = useStore((state) => state.stars);
   const { startKeepUp, toMap, startVersus, openOnline } = useStore((state) => state.api);
   const pads = usePadStatus((state) => state.count);
+  const phones = useStore((state) => state.phones);
+  const keyboard = useStore((state) => state.keyboardP1);
+  const near = phones[0]?.label || (keyboard ? "Keyboard" : pads ? "Controller" : "Mouse");
+  const far = phones[1]?.label || (pads > 1 ? "controller" : "keyboard");
   const beatenAll = unlocked >= STAGES.length;
   const totalStars = Object.values(stars).reduce((a, b) => a + b, 0);
   return (
     <div className="screen">
-      <div className="panel panel-menu">
+      <div className={import.meta.env.MODE === "phones" ? "panel panel-menu phone-menu" : "panel panel-menu"}>
         <h1 className="title">
           <Logo size={44} />
           PingPong <span className="title-3d">3D</span>
@@ -55,7 +60,7 @@ function MenuScreen() {
           <button className="btn btn-mode" onClick={startVersus}>
             <span className="mode-name">Two players</span>
             <span className="mode-desc">
-              {pads >= 2 ? "Controller vs controller" : pads === 1 ? "Controller vs keyboard" : "Mouse vs keyboard"}
+              {near} vs {far}
             </span>
           </button>
           <button className="btn btn-mode" onClick={startKeepUp}>
@@ -64,9 +69,12 @@ function MenuScreen() {
               {best > 0 ? `Solo survival · best ${best}` : "Solo survival"}
             </span>
           </button>
+          {import.meta.env.MODE === "phones" && <PhoneButton />}
         </div>
 
-        {pads > 0 ? (
+        {phones[0] ? (
+          <p className="howto">Stick up to lob, down to drive. Hold Curve, Loop or Chop through the hit.</p>
+        ) : pads > 0 ? (
           <p className="howto">
             Left stick moves, right stick swings: flick it across to smash,
             push it up to lob.
@@ -321,6 +329,7 @@ function OnlineScreen() {
 }
 
 function PauseScreen() {
+  const online = useStore((state) => state.mode === "online");
   const { togglePause, toMenu } = useStore((state) => state.api);
   return (
     <div className="screen screen-dim">
@@ -329,6 +338,7 @@ function PauseScreen() {
         <button className="btn btn-primary" onClick={togglePause} data-pad-back>
           Resume
         </button>
+        {import.meta.env.MODE === "phones" && !online && <PhoneButton />}
         <button className="btn btn-ghost" onClick={toMenu}>
           Quit to menu
         </button>
@@ -507,6 +517,8 @@ function LocalOverScreen() {
 
 export default function Screens() {
   const phase = useStore((state) => state.phase);
+  const setup = useStore((state) => state.phoneSetup);
+  if (import.meta.env.MODE === "phones" && setup && (phase === "menu" || phase === "paused")) return <PhoneSetup />;
   if (phase === "menu") return <MenuScreen />;
   if (phase === "map") return <MapScreen />;
   if (phase === "online") return <OnlineScreen />;

@@ -23,6 +23,7 @@ import { prefersTouch } from "./touchControls.js";
 
 /** How to curve, said for whatever the player is holding. */
 function curveHint() {
+  if (useStore.getState().phones[0]) return "hold Curve while swinging to curve";
   const pads = getPads();
   if (pads.length > 0) return `hold ${padLabels(pads[0].id).curve} while you swing to curve`;
   if (prefersTouch()) return "hold Curve while you swipe to curve";
@@ -97,6 +98,10 @@ export const useStore = create((set, get) => {
   return {
     /** 'menu' | 'map' | 'online' | 'playing' | 'paused' | 'gameover' | 'matchover' */
     phase: "menu",
+    phones: [null, null],
+    phoneSetup: false,
+    keyboardP1: null,
+    phoneError: "",
     /** 'keepup' | 'adventure' | 'versus' | 'online' */
     mode: "keepup",
 
@@ -300,6 +305,12 @@ export const useStore = create((set, get) => {
           matchKey: s.matchKey + 1,
           banner: null,
         }));
+        const [one, two] = get().phones;
+        if (one || two) {
+          const near = one?.label || (get().keyboardP1 ? "P1 keyboard" : "P1");
+          showBanner("Two players", near + " · " + (two?.label || "P2") + " · first to 7");
+          return;
+        }
         showBanner("Two players", "P1 mouse · P2 keyboard — first to 7");
       },
 
@@ -645,7 +656,7 @@ export const useStore = create((set, get) => {
         const { phase, mode, online } = get();
         if (mode === "online" && online.role === "guest") return;
         if (phase === "playing") set({ phase: "paused" });
-        else if (phase === "paused") set({ phase: "playing" });
+        else if (phase === "paused") set({ phase: "playing", phoneSetup: false });
         else return;
         if (mode === "online") net.session?.setPaused(get().phase === "paused");
       },

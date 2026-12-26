@@ -242,6 +242,50 @@ npm run build   # production build (outputs to docs/)
 npm run preview # preview the production build
 ```
 
+### Optional phone controls on local Wi-Fi
+
+Use Node 24 and Git. After installing the game, keep the Controller+ SDK
+in a separate checkout next to this one. Run these commands from the game directory.
+
+```bash
+git clone --depth 1 --branch v0.40.5 https://github.com/controller-plus/sdk.git ../sdk
+git -C ../sdk rev-parse HEAD  # 35e3a4132e9a8eced61333e1b179463ba9e55c09
+npm --prefix ../sdk ci --omit=dev --ignore-scripts --no-fund --no-audit
+npm run dev:phones -- 192.168.1.20
+```
+
+Replace the example address with this computer's private Wi-Fi IPv4 address.
+Omit it for a loopback-only test. Open `http://127.0.0.1:4173/` on the
+computer. In the main menu or on pause choose **Phone controls**, then
+**Pair** for a free paddle. On the same trusted Wi-Fi, scan the QR with
+the phone camera and open it in a browser. Tap **Skip** or use a nickname
+and tap **Play**. No account or app is needed.
+
+- **P1 Phone A** takes the near paddle in Adventure, Two players and Keep-up.
+  **P2 Phone B** takes the far paddle in Two players. Pair each separately.
+  The other player keeps the normal mouse / pad 1 or keyboard / pad 2.
+  With only B paired you can switch **P1 keyboard** on for Two players.
+- Start from the phone. Move the stick across to swing, up to lob and down
+  to drive. Hold Curve, Loop or Chop through the hit. Use Step In / Out
+  for depth. In Keep-up the stick moves the paddle in both directions.
+- If a phone drops, return to the same tab within five minutes and tap
+  **Resume**. **Disconnect** releases that seat. Cancel an unused invitation
+  or close the game tab to stop its listener. Online play closes both.
+
+Only **Pair** opens a phone port (4174 for A, 4175 for B). Anyone with the
+QR can claim the offered seat. HTTP and WebSocket traffic is unencrypted.
+Keep the QR private and never expose these ports to the internet. The SDK's
+`adapters/node-host.mjs` serves its web controller and handles input and
+reconnection locally. The phone receives its menus, results and hit feedback.
+The game receives axes, buttons and menu commands. There is no public relay,
+short-code service or analytics request. The local server supplies a no-op
+for the controller's telemetry import.
+
+Keep the [SDK license and notices](https://github.com/controller-plus/sdk/blob/35e3a4132e9a8eced61333e1b179463ba9e55c09/LICENSE.md)
+with the SDK. Its integration license is also served at `/sdk/LICENSE.md` on
+each phone port. Stop the standalone build with Ctrl+C. Normal `npm run dev`,
+`build` and `build:single` work without the SDK or phone server.
+
 ## Project structure
 
 ```

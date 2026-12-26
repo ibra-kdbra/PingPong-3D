@@ -1100,3 +1100,22 @@ kbd {
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }
+
+/* Local phone setup */
+.phone-panel,
+.phone-menu {
+  max-height: 100%;
+  overflow: auto;
+}
+.phone-panel .btn-mode {
+  width: 100%;
+  text-align: left;
+}
+.phone-panel strong { float: right; }
+.phone-panel .mode-desc,
+.phone-button .mode-desc { display: block; }
+.phone-panel img {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: white;
+}

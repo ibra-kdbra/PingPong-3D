@@ -94,7 +94,9 @@ function MatchHUD() {
   const stage = mode === "adventure" ? STAGES[stageIndex] : null;
   const guest = mode === "online" && online.role === "guest";
   const them = online.peerName || "Them";
-  const p1Name = mode === "versus" ? "P1" : mode === "online" ? (guest ? them : "You") : "You";
+  const [one, two] = useStore((state) => state.phones);
+  const keyboard = useStore((state) => state.keyboardP1);
+  const p1Name = mode === "versus" ? (keyboard ? "P1 keyboard" : "P1") : mode === "online" ? (guest ? them : "You") : "You";
   const p2Name = mode === "versus" ? "P2" : mode === "online" ? (guest ? "You" : them) : stage.opponent;
 
   return (
@@ -114,7 +116,7 @@ function MatchHUD() {
         <span
           className={match.server === 1 ? "hud-name serving" : "hud-name"}
         >
-          {p1Name}
+          {one ? <span style={{ color: one.color }}>{one.label}</span> : p1Name}
         </span>
         <span className="hud-points">
           {match.p1}
@@ -124,7 +126,7 @@ function MatchHUD() {
         <span
           className={match.server === 2 ? "hud-name serving" : "hud-name"}
         >
-          {p2Name}
+          {two && mode === "versus" ? <span style={{ color: two.color }}>{two.label}</span> : p2Name}
         </span>
       </div>
       <OpponentQuote />
@@ -157,7 +159,9 @@ function PadRow({ tag, id }) {
  * and in two-player, player 2 the second.
  */
 function Legend({ mode, touch }) {
+  const [one, two] = useStore((state) => state.phones);
   const matchKey = useStore((state) => state.matchKey);
+  const keyboard = useStore((state) => state.keyboardP1);
   const pads = usePadStatus((state) => state.ids);
   const [visible, setVisible] = useState(true);
   useEffect(() => {
@@ -203,11 +207,14 @@ function Legend({ mode, touch }) {
   );
   return (
     <div className="legend" aria-label="Controls">
-      {p1}
-      {mode === "versus" && pads.length >= 2 && <PadRow tag="P2" id={pads[1]} />}
-      {mode === "versus" && pads.length < 2 && (
+      {one || (mode === "versus" && two) ? (
+        <div className="legend-row">Phone · stick up to lob, down to drive · hold Curve, Loop or Chop through the hit</div>
+      ) : null}
+      {!one && !(keyboard && mode === "versus") && p1}
+      {mode === "versus" && !two && pads.length >= 2 && <PadRow tag="P2" id={pads[1]} />}
+      {mode === "versus" && (keyboard || (!two && pads.length < 2)) && (
         <div className="legend-row">
-          <span className="legend-tag">P2</span>
+          <span className="legend-tag">{keyboard ? "P1" : "P2"}</span>
           <span><kbd>A</kbd><kbd>D</kbd> move</span>
           <span><kbd>W</kbd><kbd>S</kbd> aim</span>
           <span><kbd>Shift</kbd> curve</span>
@@ -366,12 +373,13 @@ export default function HUD() {
 
   const inGame = phase === "playing" || phase === "paused";
   const touch = useTouch();
+  const phone = useStore((state) => state.phones[0] || (state.mode === "versus" && state.keyboardP1));
 
   return (
     <>
       {inGame && (mode === "keepup" ? <KeepUpHUD /> : <MatchHUD />)}
       {phase === "playing" && mode !== "keepup" && <Legend mode={mode} touch={touch} />}
-      {touch && phase === "playing" && mode !== "keepup" && <TouchControls />}
+      {touch && !phone && phase === "playing" && mode !== "keepup" && <TouchControls />}
       {inGame && (
         <div className="hud-buttons">
           <button

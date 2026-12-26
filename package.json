@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:phones": "node phones/serve.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "build:single": "vite build --config vite.artifact.config.js",
