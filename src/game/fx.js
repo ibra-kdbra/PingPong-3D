@@ -11,6 +11,13 @@ export const fx = {
   depth: 0,
 };
 
+/** The camera stays still for anyone who has asked their system for less
+ *  motion. Read on each kick, so changing the setting takes effect at once. */
+function prefersStill() {
+  return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
 export function kick(amount) {
+  if (prefersStill()) return;
   fx.shake = Math.min(1, fx.shake + amount);
 }

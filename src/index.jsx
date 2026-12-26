@@ -3,6 +3,7 @@ import "./style.css";
 import ReactDOM from "react-dom/client";
 import Experience from "./Experience.jsx";
 import { useStore } from "./game/store.js";
+import { CrashScreen, NoWebGL, hasWebGL } from "./ui/Fallback.jsx";
 
 // Exposed for debugging / automated tests (dev builds only).
 if (import.meta.env.DEV) {
@@ -28,4 +29,4 @@ if (import.meta.env.DEV) {
 
 const root = ReactDOM.createRoot(document.querySelector("#root"));
 
-root.render(<Experience />);
+root.render(<CrashScreen>{hasWebGL() ? <Experience /> : <NoWebGL />}</CrashScreen>);

@@ -2,7 +2,7 @@ import { LEVELS } from "../game/levels.js";
 import { STAGES } from "../game/stages.js";
 import { useStore } from "../game/store.js";
 import { useState } from "react";
-import { LockIcon, CheckIcon, BackIcon, StarIcon } from "./icons.jsx";
+import { LockIcon, BackIcon, StarIcon } from "./icons.jsx";
 import { usePadStatus } from "./usePad.js";
 import Logo from "./Logo.jsx";
 
