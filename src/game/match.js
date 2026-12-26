@@ -44,6 +44,11 @@ export const TABLE = {
  */
 export const DEPTH = { MIN: 6.6, HOME: TABLE.PADDLE_Z, MAX: 10.6 };
 
+/** How far sideways of the centre line a player can move their paddle. */
+export const PADDLE_RANGE_X = 6.5;
+/** Fastest swing that counts, in world units/s. */
+export const MAX_SWING = 40;
+
 export const BALL_RADIUS = 0.22;
 export const GRAVITY = -30;
 /** How far (x) from the paddle centre a ball can still be reached. */
@@ -95,6 +100,47 @@ function noise(rng, scale) {
 }
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/** An input as a usable number. One NaN or Infinity reaching the solver
+ *  would put the ball at NaN, and nothing brings it back from there. */
+const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
+
+/**
+ * One step of free flight: gravity, topspin dip, Magnus curve, side wind.
+ *
+ * The only copy of these equations, and of the bounce below. The rally, the
+ * AI's read of where to stand and the online guest's view of the ball all
+ * fly it through here, so none of them can drift from the others.
+ */
+export function flyBall(b, dt, gravity, wind) {
+  b.vy += (gravity - DIP * Math.max(b.ts, 0) * Math.abs(b.vz)) * dt;
+  b.vx += (MAGNUS * b.sx * Math.abs(b.vz) + wind) * dt;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  b.z += b.vz * dt;
+}
+
+/**
+ * Bounce the ball if it has come down onto the table; returns whether it
+ * did. Topspin kicks through low and fast; backspin sits up and dies.
+ */
+export function bounceBall(b, restitution) {
+  if (
+    b.vy >= 0 ||
+    b.y > BALL_RADIUS ||
+    Math.abs(b.x) > TABLE.WIDTH / 2 + BALL_RADIUS ||
+    Math.abs(b.z) > TABLE.LENGTH / 2 + BALL_RADIUS
+  ) {
+    return false;
+  }
+  b.y = BALL_RADIUS;
+  b.vy = -b.vy * restitution * (1 - 0.18 * b.ts);
+  b.vz *= 0.985 * (1 + 0.14 * b.ts);
+  b.vx *= 0.97;
+  b.ts *= 0.45;
+  b.sx *= 0.6;
+  return true;
+}
 
 /** A requested distance from the net, kept on the court. Junk (NaN from a
  *  bad packet) means home rather than a paddle at infinity. */
@@ -315,6 +361,8 @@ export function createMatch({
   const CELL_FROM = DEPTH.MIN - HIT_WINDOW_BEFORE;
   const CELLS = Math.ceil((DEPTH.MAX + HIT_WINDOW_AFTER - CELL_FROM) / FOOTWORK_CELL) + 1;
   const hittable = new Uint8Array(CELLS);
+  /** The copy of the ball the AI flies ahead. */
+  const ahead = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, ts: 0 };
 
   /** Does a paddle standing at depth `d` have a legal, reachable ball
    *  anywhere inside its hit window, per the last prediction? */
@@ -339,39 +387,26 @@ export function createMatch({
    * a handicap.
    */
   function bestDepth(maxIn, maxBack) {
-    // This flight and bounce mirror the rally physics in step(). Change one
-    // and change the other, or opponents will step for a ball that is not
-    // the one actually coming. (The footwork tests fly the real engine, so
-    // they are the tripwire.)
     hittable.fill(0);
     const b = state.ball;
-    let x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz, sx = b.sx, ts = b.ts;
+    const a = ahead;
+    a.x = b.x;
+    a.y = b.y;
+    a.z = b.z;
+    a.vx = b.vx;
+    a.vy = b.vy;
+    a.vz = b.vz;
+    a.sx = b.sx;
+    a.ts = b.ts;
     let bounces = state.bounces;
     const dt = 1 / 120;
     for (let i = 0; i < 480; i++) {
-      vy += (gravity - DIP * Math.max(ts, 0) * Math.abs(vz)) * dt;
-      vx += (MAGNUS * sx * Math.abs(vz) + wind) * dt;
-      x += vx * dt;
-      y += vy * dt;
-      z += vz * dt;
-      if (
-        vy < 0 &&
-        y <= BALL_RADIUS &&
-        Math.abs(x) <= TABLE.WIDTH / 2 + BALL_RADIUS &&
-        Math.abs(z) <= TABLE.LENGTH / 2 + BALL_RADIUS
-      ) {
-        y = BALL_RADIUS;
-        vy = -vy * restitution * (1 - 0.18 * ts);
-        vz *= 0.985 * (1 + 0.14 * ts);
-        vx *= 0.97;
-        ts *= 0.45;
-        sx *= 0.6;
-        if (z < 0) bounces++;
-      }
-      if (bounces >= 2 || y < -1) break;
-      const cell = Math.floor((-z - CELL_FROM) / FOOTWORK_CELL);
+      flyBall(a, dt, gravity, wind);
+      if (bounceBall(a, restitution) && a.z < 0) bounces++;
+      if (bounces >= 2 || a.y < -1) break;
+      const cell = Math.floor((-a.z - CELL_FROM) / FOOTWORK_CELL);
       if (cell >= CELLS) break;
-      if (cell >= 0 && bounces === 1 && y >= 0 && y <= PADDLE_REACH_Y - 0.2) hittable[cell] = 1;
+      if (cell >= 0 && bounces === 1 && a.y >= 0 && a.y <= PADDLE_REACH_Y - 0.2) hittable[cell] = 1;
     }
     if (playableAt(DEPTH.HOME)) return DEPTH.HOME;
     const furthest = Math.max(maxIn, maxBack);
@@ -455,14 +490,14 @@ export function createMatch({
     // Player paddles follow their inputs directly (kinematic). Depth is
     // optional: a caller that never sends it keeps the fixed home plane.
     const p1 = state.paddles[0];
-    p1.x = input.p1x;
-    p1.vx = input.p1vx;
+    p1.x = finite(input.p1x, p1.x);
+    p1.vx = finite(input.p1vx);
     if (input.p1z !== undefined) p1.z = depthOf(input.p1z);
     if (ai) updateAI(dt);
     else {
       const p2 = state.paddles[1];
-      p2.x = input.p2x;
-      p2.vx = input.p2vx;
+      p2.x = finite(input.p2x, p2.x);
+      p2.vx = finite(input.p2vx);
       if (input.p2z !== undefined) p2.z = -depthOf(input.p2z);
     }
 
@@ -483,11 +518,7 @@ export function createMatch({
 
     // --- rally physics ---
     const prevZ = b.z;
-    b.vy += (gravity - DIP * Math.max(b.ts, 0) * Math.abs(b.vz)) * dt;
-    b.vx += (MAGNUS * b.sx * Math.abs(b.vz) + wind) * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
+    flyBall(b, dt, gravity, wind);
 
     const speed = Math.hypot(b.vx, b.vy, b.vz);
     if (speed > MAX_BALL_SPEED) {
@@ -521,19 +552,7 @@ export function createMatch({
     }
 
     // Table bounce.
-    if (
-      b.vy < 0 &&
-      b.y <= BALL_RADIUS &&
-      Math.abs(b.x) <= TABLE.WIDTH / 2 + BALL_RADIUS &&
-      Math.abs(b.z) <= TABLE.LENGTH / 2 + BALL_RADIUS
-    ) {
-      b.y = BALL_RADIUS;
-      // Topspin kicks through low and fast; backspin sits up and dies.
-      b.vy = -b.vy * restitution * (1 - 0.18 * b.ts);
-      b.vz *= 0.985 * (1 + 0.14 * b.ts);
-      b.vx *= 0.97;
-      b.ts *= 0.45;
-      b.sx *= 0.6;
+    if (bounceBall(b, restitution)) {
       const side = sideOf(b.z);
       emit("bounce", side, Math.abs(b.vy));
       if (side === state.lastHitter) {
@@ -602,8 +621,8 @@ export function createMatch({
         });
       } else {
         const one = player === 1;
-        const aim = one ? input.p1aim : input.p2aim;
-        const vx = one ? input.p1vx : input.p2vx;
+        const aim = clamp(finite(one ? input.p1aim : input.p2aim), -1, 1);
+        const vx = paddle.vx;
         const spin = clamp((one ? input.p1spin : input.p2spin) || 0, -1, 1);
         const tech = (one ? input.p1tech : input.p2tech) || 0;
         strike(player, {

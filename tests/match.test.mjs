@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMatch, makeAI, TABLE } from "../src/game/match.js";
+import { createMatch, makeAI } from "../src/game/match.js";
 
 /** Deterministic LCG so every run of the suite sees identical rallies. */
 function seededRng(seed = 42) {
