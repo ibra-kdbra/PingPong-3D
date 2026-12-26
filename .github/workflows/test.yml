@@ -21,13 +21,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       # The same production build deploy.yml ships, so a PR that tests green
       # but does not bundle is caught here rather than on main.
       - run: npm run build
+      # And that it hasn't quietly outgrown its download budget.
+      - run: npm run size
