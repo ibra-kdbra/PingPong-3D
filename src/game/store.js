@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { LEVELS, MAX_LEVEL } from "./levels.js";
 import { STAGES, starsFor } from "./stages.js";
 import { audio } from "./audio.js";
-import { net, resetNet } from "../net/current.js";
+import { net, resetNet, startHeartbeat } from "../net/current.js";
 import {
   makeRoomCode,
   createPeerHost,
@@ -511,6 +511,7 @@ export const useStore = create((set, get) => {
             ? createHost({ transport, match: net.match, name })
             : createGuest({ transport, name });
         net.session = session;
+        startHeartbeat(session);
         session.on((type, data) => {
           const st = get();
           if (st.mode !== "online") return;

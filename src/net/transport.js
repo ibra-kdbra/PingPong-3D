@@ -327,7 +327,7 @@ export async function createPeerHost(code, { onWaiting, onStatus, onCode } = {})
       return await openRoom(Peer, options, current, { onWaiting, onStatus });
     } catch (e) {
       if (e?.type !== "unavailable-id" || attempt >= CODE_RETRIES) {
-        throw new Error(failureMessage(e));
+        throw new Error(failureMessage(e), { cause: e });
       }
       current = makeRoomCode();
       onCode?.(current);
@@ -414,13 +414,13 @@ export async function createPeerGuest(code, { onStatus } = {}) {
   } catch (first) {
     // No point relaying if the room isn't there, or if the browser can't
     // do this at all.
-    if (first.fatal || !hasRelay(direct)) throw new Error(first.message);
+    if (first.fatal || !hasRelay(direct)) throw new Error(first.message, { cause: first });
     onStatus?.("Retrying through a relay…");
     const relayed = await peerOptions({ relayOnly: true });
     try {
       return await joinRoom(Peer, relayed, code, { onStatus });
     } catch (second) {
-      throw new Error(second.message || first.message);
+      throw new Error(second.message || first.message, { cause: second });
     }
   }
 }

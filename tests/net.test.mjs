@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMatch } from "../src/game/match.js";
+import { createMatch, PADDLE_RANGE_X, MAX_SWING } from "../src/game/match.js";
 // A localStorage stand-in, so the relay settings can be tested in Node.
 const store = new Map();
 globalThis.localStorage = {
@@ -99,9 +99,7 @@ test("guest input drives player 2 on the host", () => {
 });
 
 test("snapshots and events reach the guest and the shadow follows the ball", () => {
-  const { c, a, host, guest, match, flushAll } = setup();
-  /** Put a raw message on the wire, exactly as the host would. */
-  const wire = (msg) => { a.send(msg); flushAll(); };
+  const { c, host, guest, match, flushAll } = setup();
   const input = idle();
   const events = new Array(16);
   const seen = new Set();
@@ -278,6 +276,94 @@ class FakePeerError extends Error {
     this.type = type;
   }
 }
+
+/** Play `seconds` of a normal online match, both sides drawing frames. */
+function playOnline({ c, host, guest, match, flushAll }, seconds) {
+  const events = new Array(16);
+  const input = idle();
+  for (let i = 0; i < seconds / STEP; i++) {
+    host.applyRemoteInput(input);
+    match.step(STEP, input);
+    host.afterStep(events, match.drainEvents(events));
+    guest.sendInput(0, 0, 0, 0, 0);
+    c.advance(STEP);
+    flushAll();
+    guest.update(STEP);
+  }
+}
+
+/** Nobody is playing: no frames run, only the once-a-second timer. */
+function idleOnline({ c, host, guest, flushAll }, seconds) {
+  for (let i = 0; i < seconds; i++) {
+    c.advance(1);
+    host.heartbeat();
+    guest.heartbeat();
+    flushAll();
+  }
+}
+
+function watchClosed({ host, guest }) {
+  const closed = [];
+  host.on((type, why) => { if (type === "closed") closed.push(`host: ${why}`); });
+  guest.on((type, why) => { if (type === "closed") closed.push(`guest: ${why}`); });
+  return closed;
+}
+
+test("a long pause does not cost you the match", () => {
+  const link = setup();
+  const closed = watchClosed(link);
+  playOnline(link, 1);
+  link.host.setPaused(true);
+  idleOnline(link, 60);
+  link.host.setPaused(false);
+  playOnline(link, 1);
+  assert.deepEqual(closed, []);
+  assert.ok(link.host.state.connected && link.guest.state.connected);
+});
+
+test("taking your time over a rematch does not drop your friend", () => {
+  const link = setup();
+  const closed = watchClosed(link);
+  playOnline(link, 1);
+  link.guest.requestRematch();
+  link.flushAll();
+  idleOnline(link, 30);
+  const match = createMatch({ rng: () => 0.5 });
+  link.host.restart(match);
+  link.flushAll();
+  playOnline({ ...link, match }, 1);
+  assert.deepEqual(closed, []);
+});
+
+test("someone who vanishes during a pause is noticed, and reported once", () => {
+  const link = setup();
+  const closed = watchClosed(link);
+  playOnline(link, 1);
+  link.host.setPaused(true);
+  link.flushAll();
+  // The guest's machine is gone: only the host's timer still runs.
+  for (let i = 0; i < 10; i++) {
+    link.c.advance(1);
+    link.host.heartbeat();
+  }
+  assert.deepEqual(closed.filter((e) => e.startsWith("host")), ["host: timeout"]);
+});
+
+test("a guest cannot stand off the court or swing at impossible speed", () => {
+  const { b, host, flushAll } = setup();
+  const input = idle();
+  const send = (seq, x, vx) => {
+    b.send({ t: "input", seq, x, vx, aim: 0, spin: 0, tech: 0, z: 7.6 });
+    flushAll();
+    host.applyRemoteInput(input);
+  };
+  send(1, 1e9, 1e9);
+  assert.equal(input.p2x, PADDLE_RANGE_X);
+  assert.equal(input.p2vx, MAX_SWING);
+  send(2, "junk", null);
+  assert.equal(input.p2x, 0);
+  assert.equal(input.p2vx, 0);
+});
 
 test("PeerJS errors are translated, never shown raw", () => {
   // The exact regression: this used to reach the player verbatim because
