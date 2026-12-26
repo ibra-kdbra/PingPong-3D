@@ -1,16 +1,13 @@
-import { Physics } from "@react-three/cannon";
 import { useFrame } from "@react-three/fiber";
 import { Sparkles, Stars } from "@react-three/drei";
-import { Suspense, useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { MathUtils } from "three";
 import { STAGES, VERSUS_THEME } from "../game/stages.js";
 import { useStore, useLevel } from "../game/store.js";
 import { fx } from "../game/fx.js";
+import { ease } from "../game/timing.js";
 import { padPlayers } from "../game/gamepad.js";
-import Arena from "./Arena.jsx";
-import Ball from "./Ball.jsx";
 import MatchScene from "./MatchScene.jsx";
-import Paddle from "./Paddle.jsx";
 import PadInput from "./PadInput.jsx";
 
 /**
@@ -31,17 +28,17 @@ function CameraRig({ base, look, mirror = false, follow = false }) {
     camera.position.x = MathUtils.lerp(
       camera.position.x,
       base[0] + pointer.x * (mirror ? -1.2 : 1.2),
-      0.04
+      ease(0.04, delta)
     );
     camera.position.y = MathUtils.lerp(
       camera.position.y,
       base[1] + pointer.y * 0.7,
-      0.04
+      ease(0.04, delta)
     );
     camera.position.z = MathUtils.lerp(
       camera.position.z,
       base[2] + (follow ? fx.depth * DEPTH_FOLLOW : 0),
-      0.08
+      ease(0.08, delta)
     );
     camera.lookAt(look[0], look[1], look[2]);
     if (fx.shake > 0.001) {
@@ -103,36 +100,13 @@ function Environment({ theme, accentLight }) {
   );
 }
 
-function KeepUpWorld() {
-  const phase = useStore((state) => state.phase);
-  const ballKey = useStore((state) => state.ballKey);
-  const level = useLevel();
-  const ballActive = phase === "playing" || phase === "paused";
-
-  return (
-    <Physics
-      isPaused={phase === "paused"}
-      iterations={20}
-      tolerance={0.0001}
-      defaultContactMaterial={{
-        contactEquationRelaxation: 1,
-        contactEquationStiffness: 1e7,
-        friction: 0.9,
-        frictionEquationRelaxation: 2,
-        frictionEquationStiffness: 1e7,
-        restitution: 0.75,
-      }}
-      gravity={[0, level.gravity, 0]}
-      allowSleep={false}
-    >
-      <Arena />
-      {ballActive && <Ball key={`${ballKey}`} />}
-      <Suspense fallback={null}>
-        <Paddle />
-      </Suspense>
-    </Physics>
-  );
-}
+/**
+ * Loaded on its own, after the menu: it brings a whole rigid-body physics
+ * library that matches don't use, and nobody should wait for that before
+ * they can press Play. The menu draws over an empty arena for the moment it
+ * takes, as it already did while the paddle model downloaded.
+ */
+const KeepUpWorld = lazy(() => import("./KeepUpWorld.jsx"));
 
 export default function Scene() {
   const mode = useStore((state) => state.mode);
@@ -169,7 +143,9 @@ export default function Scene() {
       ) : (
         <>
           <CameraRig base={[0, 5, 12]} look={[0, 2, 0]} />
-          <KeepUpWorld />
+          <Suspense fallback={null}>
+            <KeepUpWorld />
+          </Suspense>
         </>
       )}
     </>

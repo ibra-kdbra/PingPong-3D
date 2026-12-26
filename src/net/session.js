@@ -12,20 +12,29 @@
  * own pointer before sending (its right is world -x) and renders the
  * scene rotated 180°, so both players see themselves at the bottom.
  */
-import { GRAVITY, TABLE, BALL_RADIUS, DEPTH } from "../game/match.js";
+import {
+  GRAVITY, TABLE, DEPTH, PADDLE_RANGE_X, MAX_SWING, flyBall, bounceBall,
+} from "../game/match.js";
 
 export const PROTOCOL_VERSION = 4;
 const SNAPSHOT_INTERVAL = 1 / 30;
 const PING_INTERVAL = 2;
 /**
- * Both sides talk constantly — snapshots at 30 Hz one way, inputs every
- * frame the other, plus pings. If nothing arrives for this long the peer
- * is gone: a closed laptop, a killed tab or a dead network never sends a
- * clean close, and WebRTC itself can take 30 s or more to notice.
+ * If nothing arrives for this long the peer is gone: a closed laptop, a
+ * killed tab or a dead network never sends a clean close, and WebRTC itself
+ * can take 30 s or more to notice.
+ *
+ * Silence only means that if both sides always have something to say. During
+ * a rally they do — snapshots one way, inputs the other — but a paused game,
+ * the result screen and a hidden tab draw no frames of play and send
+ * nothing, so the caller also runs heartbeat() on a timer (HEARTBEAT_MS)
+ * for as long as the session lives.
  */
 const PEER_TIMEOUT = 5;
-const MAGNUS = 0.5;
-const DIP = 0.35;
+export const HEARTBEAT_MS = 1000;
+
+/** A number off the wire, kept in range; junk reads as zero. */
+const within = (v, limit) => Math.max(-limit, Math.min(limit, +v || 0));
 
 const EVENT_TYPES = ["serve", "hit", "bounce", "net", "netcord", "point", "over"];
 const evIndex = (t) => EVENT_TYPES.indexOf(t);
@@ -70,6 +79,18 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
     return true;
   };
 
+  const pingIfDue = (t) => {
+    if (t < nextPing) return;
+    nextPing = t + PING_INTERVAL;
+    transport.send({ t: "ping", ts: t });
+  };
+
+  /** Keep the link proven while nobody is playing; see PEER_TIMEOUT. */
+  const heartbeat = () => {
+    const t = now();
+    if (state.connected && !checkAlive(t)) pingIfDue(t);
+  };
+
   transport.onMessage((m) => {
     lastSeen = now();
     switch (m.t) {
@@ -94,10 +115,10 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
       case "input":
         if (m.seq > remote.seq) {
           remote.seq = m.seq;
-          remote.x = +m.x || 0;
-          remote.vx = +m.vx || 0;
-          remote.aim = Math.max(-1, Math.min(1, +m.aim || 0));
-          remote.spin = Math.max(-1, Math.min(1, +m.spin || 0));
+          remote.x = within(m.x, PADDLE_RANGE_X);
+          remote.vx = within(m.vx, MAX_SWING);
+          remote.aim = within(m.aim, 1);
+          remote.spin = within(m.spin, 1);
           remote.tech = m.tech | 0;
           // Depth is untrusted input like the rest: keep it on the court.
           // A missing or junk value means home, never a paddle at NaN.
@@ -124,7 +145,7 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
   });
   transport.onClose((why) => {
     state.connected = false;
-    emit("closed", why);
+    if (!lost) emit("closed", why);
   });
 
   return {
@@ -170,11 +191,9 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
           rally: s.rallyHits,
         });
       }
-      if (t >= nextPing) {
-        nextPing = t + PING_INTERVAL;
-        transport.send({ t: "ping", ts: t });
-      }
+      pingIfDue(t);
     },
+    heartbeat,
     /** Swap in a fresh engine (rematch) and tell the guest. */
     restart(newMatch) {
       current = newMatch;
@@ -250,6 +269,18 @@ export function createGuest({ transport, name = "Guest", now = () => performance
       /* already gone */
     }
     return true;
+  };
+
+  const pingIfDue = (t) => {
+    if (t < nextPing) return;
+    nextPing = t + PING_INTERVAL;
+    transport.send({ t: "ping", ts: t });
+  };
+
+  /** Keep the link proven while nobody is playing; see PEER_TIMEOUT. */
+  const heartbeat = () => {
+    const t = now();
+    if (state.connected && !checkAlive(t)) pingIfDue(t);
   };
 
   transport.onMessage((m) => {
@@ -332,34 +363,17 @@ export function createGuest({ transport, name = "Guest", now = () => performance
   });
   transport.onClose((why) => {
     state.connected = false;
-    emit("closed", why);
+    if (!lost) emit("closed", why);
   });
 
   transport.send({ t: "hello", v: PROTOCOL_VERSION, name });
 
   const integrate = (b, dt) => {
     if (state.phase !== "rally" || state.paused) return;
-    const g = state.cfg.gravity - DIP * Math.max(b.ts, 0) * Math.abs(b.vz);
-    b.vy += g * dt;
-    b.vx += (MAGNUS * b.sx * Math.abs(b.vz) + state.cfg.wind) * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
-    // Local table bounce (same rule as the engine) so the shadow never
-    // dives through the table while waiting for the next snapshot.
-    if (
-      b.vy < 0 &&
-      b.y <= BALL_RADIUS &&
-      Math.abs(b.x) <= TABLE.WIDTH / 2 + BALL_RADIUS &&
-      Math.abs(b.z) <= TABLE.LENGTH / 2 + BALL_RADIUS
-    ) {
-      b.y = BALL_RADIUS;
-      b.vy = -b.vy * state.cfg.restitution * (1 - 0.18 * b.ts);
-      b.vz *= 0.985 * (1 + 0.14 * b.ts);
-      b.vx *= 0.97;
-      b.ts *= 0.45;
-      b.sx *= 0.6;
-    }
+    // The engine's own flight and bounce, so the shadow never dives through
+    // the table, or bends another way, while waiting for the next snapshot.
+    flyBall(b, dt, state.cfg.gravity, state.cfg.wind);
+    bounceBall(b, state.cfg.restitution);
   };
 
   return {
@@ -369,12 +383,9 @@ export function createGuest({ transport, name = "Guest", now = () => performance
     /** Send this frame's input (world coordinates). */
     sendInput(x, vx, aim, spin, tech, z = DEPTH.HOME) {
       transport.send({ t: "input", seq: seq++, x, vx, aim, spin, tech, z });
-      const t = now();
-      if (t >= nextPing) {
-        nextPing = t + PING_INTERVAL;
-        transport.send({ t: "ping", ts: t });
-      }
+      pingIfDue(now());
     },
+    heartbeat,
     /** Advance the shadow: integrate locally, ease toward the host. */
     update(dt) {
       if (checkAlive(now())) return;

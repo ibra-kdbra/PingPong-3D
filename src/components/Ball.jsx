@@ -3,7 +3,7 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import { Trail } from "@react-three/drei";
 import { useRef } from "react";
 import { TextureLoader } from "three";
-import { LEVELS } from "../game/levels.js";
+import { LEVELS, windPush } from "../game/levels.js";
 import { useStore } from "../game/store.js";
 import ballImg from "/images/cross.jpg";
 
@@ -39,15 +39,11 @@ export default function Ball() {
     time.current += delta;
     const game = useStore.getState();
     // Wind is read live so a mid-rally level-up applies immediately. Only
-    // apply while actually playing: cannon's force accumulator is cleared
-    // by world.step(), so forces applied during pause would pile up and
+    // apply while actually playing, or it would build up during a pause and
     // launch the ball on resume.
     const wind = LEVELS[game.level].wind;
     if (wind > 0 && game.phase === "playing") {
-      api.applyForce(
-        [Math.sin(time.current * 0.9) * wind, 0, 0],
-        [0, 0, 0]
-      );
+      api.applyImpulse([windPush(wind, time.current, delta), 0, 0], [0, 0, 0]);
     }
     if (!ref.current || delta <= 0) return;
 

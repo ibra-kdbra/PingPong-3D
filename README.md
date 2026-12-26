@@ -198,14 +198,17 @@ Matches run on a custom, dependency-free table-tennis engine
   serve legality, fault attribution, service rotation, match completion,
   long AI-vs-bot matches, Magnus curves, net cords, spin bounces, gravity
   and net-height modifiers, spin-reading AI — all headless with a seeded
-  RNG.
+  RNG. A validation suite then plays whole matches on every stage, wildly
+  and well: no number may blow up, no ball may pass through the table,
+  every match must end, and every stage must be winnable.
 
 ## Feel
 
 Ball shadow on the table so you can read where it lands, a spin-twisted
 rolling ball, impact rings on every hit and bounce, camera shake on smashes
 and points, a live rally counter, match-point calls, and a one-liner from
-your opponent after each point.
+your opponent after each point. The camera doesn't shake if your system is
+set to reduce motion. Switching tabs mid-rally pauses the game.
 
 ## Performance
 
@@ -213,6 +216,12 @@ your opponent after each point.
   permanently degrades cost (shadows, particles, resolution cap) the
   moment a device can't hold the target — no oscillating quality.
 - Device pixel ratio capped at 1.75, `high-performance` GPU preference.
+- The same game on every screen: swings, the camera and the keep-up wind
+  are timed rather than counted in frames, so 30, 60 and 240 fps play alike.
+- The menu doesn't wait for what it doesn't need: keep-up's physics library
+  and the online stack load on their own, and the libraries sit in separate
+  files, so an update to the game leaves them cached. `npm run size` holds
+  the download to a budget.
 - All per-frame game state lives in refs and mutated objects; the React
   tree re-renders only on scores, phases, and banners.
 
@@ -237,9 +246,10 @@ Download [Node.js](https://nodejs.org/en/download/), then:
 ```bash
 npm install     # first time only
 npm run dev     # local dev server
-npm test        # match-engine unit tests
+npm test        # engine, timing, controller and online tests
 npm run build   # production build (outputs to docs/)
 npm run preview # preview the production build
+npm run check   # everything a pull request must pass: lint, tests, build, size
 ```
 
 ## Project structure
@@ -250,6 +260,7 @@ src/
 │   ├── match.js      # table-tennis engine: physics, spin, rules, AI (pure JS)
 │   ├── stages.js     # adventure opponents, physics twists, themes, star rating
 │   ├── fx.js         # frame-level effect channel (camera shake)
+│   ├── timing.js     # frame-rate independence: swing speed, easing (pure JS)
 │   ├── gamepad.js    # controllers: sticks, buttons, players, rumble (pure JS)
 │   ├── touchControls.js # on-screen touch buttons' shared state
 │   ├── store.js      # zustand state machine for all modes
@@ -260,6 +271,7 @@ src/
 │   ├── Scene.jsx       # mode routing, environment, adaptive quality
 │   ├── MatchScene.jsx  # table, net, paddles, engine loop
 │   ├── PadInput.jsx    # reads the controllers once a frame, before play
+│   ├── KeepUpWorld.jsx # keep-up and the menu backdrop, loaded on demand
 │   ├── Paddle.jsx      # keep-up glove paddle (cannon kinematic body)
 │   ├── Ball.jsx        # keep-up ball: trail, wind, stall detection
 │   ├── Arena.jsx       # keep-up bounds + themed floor
@@ -273,6 +285,8 @@ src/
 │   ├── Screens.jsx   # menu, adventure map, online lobby, pause, endings
 │   ├── Logo.jsx      # the mark, inline SVG
 │   ├── icons.jsx     # inline SVG icons
+│   ├── Fallback.jsx  # no WebGL, or something failed to load
+│   ├── useFocusGuard.js # pauses when the tab is hidden
 │   └── usePad.js     # controller menus, Start / Back, connect notices
 └── Experience.jsx    # canvas + UI shell + keyboard and controller shortcuts
 tests/
@@ -281,11 +295,12 @@ tests/
 ├── techniques.test.mjs # brush curve, loop, chop, compensation
 ├── depth.test.mjs      # footwork: depth, reach, the volley rule, AI stepping
 ├── gamepad.test.mjs    # controllers: deadzones, sticks, stepping, players
-└── net.test.mjs        # online: handshake, inputs, snapshots, smoothing, rematch
+├── timing.test.mjs     # the same swing, camera and wind at 30 to 240 fps
+├── validation.test.mjs # whole matches on every stage: sane, finite, winnable
+└── net.test.mjs        # online: handshake, inputs, snapshots, pauses, rematch
 ```
 
-Deploys: every push to `main` (and the preview branch) builds, tests and
-publishes to GitHub Pages via `.github/workflows/deploy.yml`.
+Deploys: every push to `main` builds, tests and publishes to GitHub Pages via `.github/workflows/deploy.yml`.
 
 ## Roadmap
 

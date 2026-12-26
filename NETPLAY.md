@@ -78,6 +78,11 @@ sides; scores are shown from each player's own perspective.
   runs constantly (snapshots one way, inputs the other, pings every 2 s),
   and five seconds without a single message ends the match. No hanging
   states either way.
+- **Heartbeat**: snapshots and inputs are sent from the render loop, which
+  is silent while paused, on the result screen and in a hidden tab. Each
+  side therefore also runs `session.heartbeat()` on a one-second timer,
+  which keeps the pings going and watches for silence. A pause can last as
+  long as you like, and someone who leaves during one is still noticed.
 - **Pause** is host-only and mirrored to the guest as a phase in `snap`.
 
 ## Getting a connection (ICE)

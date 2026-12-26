@@ -1,7 +1,10 @@
 import { useFrame } from "@react-three/fiber";
 import { Trail } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
-import { createMatch, makeAI, TABLE, BALL_RADIUS, TECH, DEPTH } from "../game/match.js";
+import {
+  createMatch, makeAI, TABLE, BALL_RADIUS, TECH, DEPTH, PADDLE_RANGE_X, MAX_SWING,
+} from "../game/match.js";
+import { createSwing } from "../game/timing.js";
 import { STAGES, VERSUS_THEME } from "../game/stages.js";
 import { useStore } from "../game/store.js";
 import { audio } from "../game/audio.js";
@@ -13,7 +16,7 @@ import { net } from "../net/current.js";
 const HALF_W = TABLE.WIDTH / 2;
 const HALF_L = TABLE.LENGTH / 2;
 /** How far the mouse drives the player paddle sideways. */
-const P1_RANGE = 6.5;
+const P1_RANGE = PADDLE_RANGE_X;
 const P2_SPEED = 15;
 /** Impact ring lifetime in seconds. */
 const RING_LIFE = 0.32;
@@ -41,6 +44,7 @@ const PADDLE_Y_MAX = 2.8;
 const DEPTH_WALK = 6;
 const DEPTH_NOTCH = 0.6;
 const DEPTH_GLIDE = 9;
+const clampSwing = (v) => Math.max(-MAX_SWING, Math.min(MAX_SWING, v));
 const clampDepth = (v) => Math.max(DEPTH.MIN, Math.min(DEPTH.MAX, v));
 const glide = (from, to, max) => (Math.abs(to - from) <= max ? to : from + Math.sign(to - from) * max);
 
@@ -177,7 +181,9 @@ export default function MatchScene() {
     p1: DEPTH.HOME, p1Want: DEPTH.HOME,
     p2: DEPTH.HOME, p2Want: DEPTH.HOME,
   });
-  const prevP1 = useRef(0);
+  /** How fast each player is swinging (player 2's is for a controller). */
+  const swing = useRef(null);
+  if (!swing.current) swing.current = [createSwing(), createSwing()];
   const ringAge = useRef(RING_LIFE);
   const accumulator = useRef(0);
   /** Swing lunge energy per paddle, decays each frame. */
@@ -217,15 +223,22 @@ export default function MatchScene() {
     // would put curve on every swipe; touch screens curve with the on-screen
     // Curve button instead. Ignoring their lifts too means a tap can't
     // cancel a curve a mouse is holding on a touchscreen laptop.
-    const pointerDown = (e) => {
+    //
+    // Read from `buttons`, which is every button held right now, and on
+    // moves too: a mouse sends pointerdown for the first button and pointerup
+    // for the last, and anything in between arrives only as a move. Going by
+    // down and up alone missed a loop played while curving, and left curve
+    // stuck on afterwards.
+    const mouseButtons = (e) => {
       if (e.pointerType !== "mouse") return;
-      if (e.button === 0) k.lmb = true;
-      if (e.button === 2) k.rmb = true;
+      k.lmb = (e.buttons & 1) !== 0;
+      k.rmb = (e.buttons & 2) !== 0;
     };
-    const pointerUp = (e) => {
-      if (e.pointerType !== "mouse") return;
-      if (e.button === 0) k.lmb = false;
-      if (e.button === 2) k.rmb = false;
+    // Nothing tells us about a key let go while another window has the
+    // focus, so let go of everything now rather than walk until it's
+    // pressed again.
+    const letGo = () => {
+      for (const key in k) k[key] = false;
     };
     const noMenu = (e) => {
       if (useStore.getState().phase === "playing") e.preventDefault();
@@ -243,16 +256,20 @@ export default function MatchScene() {
     document.activeElement?.blur?.();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.addEventListener("pointerdown", pointerDown);
-    window.addEventListener("pointerup", pointerUp);
+    window.addEventListener("pointerdown", mouseButtons);
+    window.addEventListener("pointermove", mouseButtons);
+    window.addEventListener("pointerup", mouseButtons);
+    window.addEventListener("blur", letGo);
     window.addEventListener("contextmenu", noMenu);
     // Not passive: without preventDefault the wheel would scroll the page.
     window.addEventListener("wheel", wheel, { passive: false });
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      window.removeEventListener("pointerdown", pointerDown);
-      window.removeEventListener("pointerup", pointerUp);
+      window.removeEventListener("pointerdown", mouseButtons);
+      window.removeEventListener("pointermove", mouseButtons);
+      window.removeEventListener("pointerup", mouseButtons);
+      window.removeEventListener("blur", letGo);
       window.removeEventListener("contextmenu", noMenu);
       window.removeEventListener("wheel", wheel);
     };
@@ -282,7 +299,8 @@ export default function MatchScene() {
     if (game.phase !== "playing") {
       // Track the paddle even while paused so the first resumed frame
       // doesn't see a huge position delta as swing velocity.
-      prevP1.current = targetX;
+      swing.current[0].reset(targetX);
+      swing.current[1].reset(input.p2x);
       accumulator.current = 0;
       return;
     }
@@ -293,11 +311,9 @@ export default function MatchScene() {
     // hold the left button (or the Curve button) while swinging to brush,
     // right button to loop, Space to chop. A controller plays the same
     // inputs: its sticks move the pointer, its shoulders are the buttons.
-    input.p1vx =
-      dt > 0
-        ? Math.max(-40, Math.min(40, (targetX - prevP1.current) / dt))
-        : 0;
-    prevP1.current = targetX;
+    // Swings are timed by the real frame, not the clamped one: on a slow
+    // device the clamp would make every swing look faster than it was.
+    input.p1vx = clampSwing(swing.current[0].push(targetX, rawDelta));
     input.p1x = targetX;
     input.p1aim = Math.max(-1, Math.min(1, pointer.y * 1.4));
     input.p1spin = k.lmb || touchHeld.curve || pad1.curve
@@ -330,7 +346,7 @@ export default function MatchScene() {
       if (k.left || k.right || k.up || k.down) pad2.active = false;
       if (pad2.active) {
         const x = pad2.x * P1_RANGE;
-        input.p2vx = dt > 0 ? Math.max(-40, Math.min(40, (x - input.p2x) / dt)) : 0;
+        input.p2vx = clampSwing(swing.current[1].push(x, rawDelta));
         input.p2x = x;
         input.p2aim = Math.max(-1, Math.min(1, pad2.y * 1.4));
         input.p2spin = k.p2brush || pad2.curve
@@ -347,6 +363,7 @@ export default function MatchScene() {
         input.p2spin = k.p2brush && vx !== 0 ? Math.sign(vx) : 0;
         // A controller picked up next takes over from here, not from centre.
         pad2.x = input.p2x / P1_RANGE;
+        swing.current[1].reset(input.p2x);
       }
       input.p2tech = k.p2loop || pad2.loop ? TECH.LOOP : k.p2chop || pad2.chop ? TECH.CHOP : TECH.DRIVE;
       const walk2 = Math.max(-1, Math.min(1, (k.p2back ? 1 : 0) - (k.p2fwd ? 1 : 0) + pad2.step));
@@ -357,7 +374,7 @@ export default function MatchScene() {
 
     let ball;
     let paddles;
-    let n = 0;
+    let n;
 
     if (isGuest) {
       // Guest: mirror the pointer into world space, send it, advance the

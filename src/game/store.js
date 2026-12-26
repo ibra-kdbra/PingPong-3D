@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { LEVELS, MAX_LEVEL } from "./levels.js";
 import { STAGES, starsFor } from "./stages.js";
 import { audio } from "./audio.js";
-import { net, resetNet } from "../net/current.js";
+import { net, resetNet, startHeartbeat } from "../net/current.js";
 import {
   makeRoomCode,
   createPeerHost,
@@ -41,6 +41,7 @@ const loadName = () => {
 const BEST_KEY = "pingpong3d.best";
 const PROGRESS_KEY = "pingpong3d.adventure";
 const STARS_KEY = "pingpong3d.stars";
+const MUTED_KEY = "pingpong3d.muted";
 
 const loadStars = () => {
   try {
@@ -66,6 +67,13 @@ const save = (key, value) => {
   } catch {
     /* private mode etc. — progress just won't persist */
   }
+};
+
+/** Sound off stays off across visits, and the audio starts out agreeing. */
+const loadMuted = () => {
+  const muted = load(MUTED_KEY) === 1;
+  audio.setMuted(muted);
+  return muted;
 };
 
 /** Minimum impact velocity for a keep-up bounce to count as a hit. */
@@ -156,7 +164,7 @@ export const useStore = create((set, get) => {
     quote: null,
 
     banner: null,
-    muted: false,
+    muted: loadMuted(),
     /**
      * 'high' | 'low' — degraded automatically by the performance monitor
      * when the frame rate can't keep up (weak GPUs, software rendering).
@@ -511,6 +519,7 @@ export const useStore = create((set, get) => {
             ? createHost({ transport, match: net.match, name })
             : createGuest({ transport, name });
         net.session = session;
+        startHeartbeat(session);
         session.on((type, data) => {
           const st = get();
           if (st.mode !== "online") return;
@@ -653,6 +662,7 @@ export const useStore = create((set, get) => {
       toggleMute() {
         const muted = !get().muted;
         audio.setMuted(muted);
+        save(MUTED_KEY, muted ? 1 : 0);
         set({ muted });
       },
     },

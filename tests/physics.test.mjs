@@ -123,7 +123,7 @@ test("low gravity keeps the ball airborne longer", () => {
   inFlight(moon, toss);
   let tEarth = 0;
   let tMoon = 0;
-  const timer = (ref) => (e) => {
+  const timer = () => (e) => {
     if (e.type === "bounce") return false;
     return true;
   };

@@ -13,7 +13,7 @@ export default {
   base: "./",
   resolve: {
     alias: {
-      "three-stdlib": path.resolve(__dirname, "node_modules/three-stdlib"),
+      "three-stdlib": path.resolve(import.meta.dirname, "node_modules/three-stdlib"),
     },
   },
   build: {

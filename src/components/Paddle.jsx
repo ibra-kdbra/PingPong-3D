@@ -7,6 +7,7 @@ import { GLTFLoader } from "three-stdlib/loaders/GLTFLoader";
 import { GROUP_BALL, GROUP_PADDLE } from "../game/collision.js";
 import { useStore } from "../game/store.js";
 import { padPlayers, rumble } from "../game/gamepad.js";
+import { createSwing, ease } from "../game/timing.js";
 import Text from "./Text.jsx";
 
 const extensions = (loader) => {
@@ -48,11 +49,12 @@ export default function Paddle() {
   // Dev builds only, like window.__match: where the paddle really is.
   if (import.meta.env.DEV) window.__keepupPaddle = ref;
 
-  // Smoothed tilt + previous position, used to feed the physics engine a
-  // real velocity so ball impacts inherit the paddle's motion (this is what
-  // makes "smashing" the ball actually work).
+  // Smoothed tilt, and how fast the paddle is moving: the physics engine is
+  // fed a real velocity so ball impacts inherit the paddle's motion (this is
+  // what makes "smashing" the ball actually work).
   const tilt = useRef(0);
-  const prev = useRef([0, 0]);
+  const swing = useRef(null);
+  if (!swing.current) swing.current = [createSwing(), createSwing()];
 
   useFrame((state, delta) => {
     // The mouse, or a controller while it has the paddle (see PadInput).
@@ -62,17 +64,13 @@ export default function Paddle() {
     tilt.current = MathUtils.lerp(
       tilt.current,
       (pointer.x * Math.PI) / 5,
-      0.2
+      ease(0.2, delta)
     );
 
     if (delta > 0) {
-      api.velocity.set(
-        (x - prev.current[0]) / delta,
-        (y - prev.current[1]) / delta,
-        0
-      );
+      const [across, up] = swing.current;
+      api.velocity.set(across.push(x, delta), up.push(y, delta), 0);
     }
-    prev.current = [x, y];
 
     api.position.set(x, y, 0);
     api.rotation.set(0, 0, tilt.current);
@@ -81,7 +79,7 @@ export default function Paddle() {
     model.current.rotation.x = MathUtils.lerp(
       model.current.rotation.x,
       welcome ? Math.PI / 2 : 0,
-      0.2
+      ease(0.2, delta)
     );
     model.current.rotation.y = tilt.current;
   });

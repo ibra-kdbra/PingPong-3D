@@ -875,7 +875,6 @@ kbd {
   .legend { max-width: 92vw; font-size: 0.72em; bottom: 14px; padding: 8px 10px; }
   .legend-row:not(:first-child) { display: none; }
   .gh-owner { display: none; }
-  .github-play { display: none; }
 }
 
 /* Held upright, a phone is too narrow for the centred legend to pass
@@ -883,6 +882,12 @@ kbd {
    above them instead. */
 @media only screen and (max-width: 560px) {
   .legend { bottom: 78px; }
+}
+
+/* The control legend needs the middle of the screen; until there is room
+   for both, the repository link gives way to it during play. */
+@media only screen and (max-width: 1120px) {
+  .github-play { display: none; }
 }
 
 /* ---------- Controllers ---------- */
