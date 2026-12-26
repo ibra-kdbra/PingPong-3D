@@ -97,3 +97,21 @@ export const LEVELS = [
 ];
 
 export const MAX_LEVEL = LEVELS.length - 1;
+
+/** The physics world never catches up more than this in one frame (cannon's
+ *  ten substeps of 1/60 s), so the wind mustn't either. */
+const MAX_CATCH_UP = 10 / 60;
+
+/**
+ * The sideways push a level's wind gives the ball over one rendered frame
+ * of `dt` seconds, at `time` into the ball's life (the wind swings from
+ * side to side).
+ *
+ * An impulse for the time the frame covers, not a force: cannon holds a
+ * force until its next fixed step, so one applied per rendered frame
+ * counted twice at 120 fps and four times at 240, and only half the time
+ * at 30.
+ */
+export function windPush(wind, time, dt) {
+  return Math.sin(time * 0.9) * wind * Math.min(dt, MAX_CATCH_UP);
+}

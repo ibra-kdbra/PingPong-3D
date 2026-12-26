@@ -6,6 +6,7 @@ import { MathUtils } from "three";
 import { STAGES, VERSUS_THEME } from "../game/stages.js";
 import { useStore, useLevel } from "../game/store.js";
 import { fx } from "../game/fx.js";
+import { ease } from "../game/timing.js";
 import { padPlayers } from "../game/gamepad.js";
 import Arena from "./Arena.jsx";
 import Ball from "./Ball.jsx";
@@ -31,17 +32,17 @@ function CameraRig({ base, look, mirror = false, follow = false }) {
     camera.position.x = MathUtils.lerp(
       camera.position.x,
       base[0] + pointer.x * (mirror ? -1.2 : 1.2),
-      0.04
+      ease(0.04, delta)
     );
     camera.position.y = MathUtils.lerp(
       camera.position.y,
       base[1] + pointer.y * 0.7,
-      0.04
+      ease(0.04, delta)
     );
     camera.position.z = MathUtils.lerp(
       camera.position.z,
       base[2] + (follow ? fx.depth * DEPTH_FOLLOW : 0),
-      0.08
+      ease(0.08, delta)
     );
     camera.lookAt(look[0], look[1], look[2]);
     if (fx.shake > 0.001) {
