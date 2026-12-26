@@ -25,6 +25,8 @@ export default {
         // is what actually guards the download.
         chunkSizeWarningLimit: 900,
         rolldownOptions: {
+            // The game, and the page a phone opens to become a controller.
+            input: ['index.html', 'pad.html'].map((page) => path.resolve(import.meta.dirname, 'src', page)),
             output: {
                 // The libraries are most of the download and change only when
                 // a dependency does. In files of their own they stay cached

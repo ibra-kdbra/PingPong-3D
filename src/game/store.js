@@ -18,7 +18,7 @@ import {
 } from "../net/transport.js";
 import { createHost, createGuest } from "../net/session.js";
 import { createMatch } from "./match.js";
-import { getPads, padLabels } from "./gamepad.js";
+import { getPads, padLabels, padName } from "./gamepad.js";
 import { prefersTouch } from "./touchControls.js";
 
 /** How to curve, said for whatever the player is holding. */
@@ -308,7 +308,11 @@ export const useStore = create((set, get) => {
           matchKey: s.matchKey + 1,
           banner: null,
         }));
-        showBanner("Two players", "P1 mouse · P2 keyboard — first to 7");
+        const [one, two] = getPads();
+        showBanner(
+          "Two players",
+          `P1 ${one ? padName(one.id) : "mouse"} · P2 ${two ? padName(two.id) : "keyboard"} — first to 7`
+        );
       },
 
       /** Live rally length, for the HUD counter. */

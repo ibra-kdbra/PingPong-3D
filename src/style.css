@@ -1,25 +1,4 @@
-/*
- * Design tokens. Dark, navy-tinted surfaces (never pure black), one accent
- * that belongs to primary actions, secondary text tinted from the surface
- * hue. Type: Space Grotesk (self-hosted), tabular numerals for scores.
- */
-:root {
-  --bg: #0d1020;
-  --surface: #141a30;
-  --surface-2: #1a2140;
-  --border: #2b3357;
-  --ink: #edf0fb;
-  --ink-mute: #a3adcf;
-  --accent: #4cc8ff;
-  --accent-ink: #082436;
-  --accent-hover: #6ad4ff;
-  --good: #6fe06a;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --font: "Space Grotesk Variable", "Space Grotesk", "Avenir Next",
-    "Segoe UI", sans-serif;
-}
+@import "./tokens.css";
 
 * {
   box-sizing: border-box;
@@ -487,7 +466,9 @@ button {
   inset: 0;
   z-index: 30;
   display: flex;
-  align-items: center;
+  /* "safe": a panel taller than the window starts at the top and scrolls,
+     instead of losing its heading off the top edge. */
+  align-items: safe center;
   justify-content: center;
   padding: 20px;
   overflow-y: auto;
@@ -1104,4 +1085,86 @@ kbd {
   font-size: 0.86em;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Pairing a phone ---------- */
+
+.panel-phone {
+  width: 400px;
+  gap: 12px;
+  padding: 24px 32px;
+}
+
+.qr-frame {
+  display: grid;
+  place-items: center;
+  width: min(240px, 38vh);
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #fff;
+}
+
+.qr-wait {
+  background: var(--surface-2);
+  color: var(--ink-mute);
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.phone-list {
+  list-style: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.phone-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.phone-who {
+  flex: 1;
+  font-weight: 600;
+}
+
+.phone-who .mode-desc {
+  display: block;
+  color: var(--ink-mute);
+  font-weight: 400;
+}
+
+.phone-list .btn {
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.phone-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.phone-dot.phone-off {
+  background: #ffb454;
+}
+
+/* On a phone the game already has its own touch controls. */
+@media (pointer: coarse) and (max-width: 500px), (pointer: coarse) and (max-height: 500px) {
+  .btn-phone {
+    display: none;
+  }
 }

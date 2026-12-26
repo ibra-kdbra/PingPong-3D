@@ -1,12 +1,26 @@
 import { LEVELS } from "../game/levels.js";
 import { STAGES } from "../game/stages.js";
 import { useStore } from "../game/store.js";
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { LockIcon, BackIcon, StarIcon } from "./icons.jsx";
 import { usePadStatus } from "./usePad.js";
+import { isPhone, padName } from "../game/gamepad.js";
+import { showPairing, usePhones } from "../phone/status.js";
 import Logo from "./Logo.jsx";
 
 const MAX_STARS = STAGES.length * 3;
+
+/** Brings the QR code generator with it, so it loads when it is asked for. */
+const PhoneScreen = lazy(() => import("./PhoneScreen.jsx"));
+
+function PhoneButton() {
+  const paired = usePhones((state) => state.seats.filter((s) => s !== "free").length);
+  return (
+    <button className="btn btn-ghost btn-phone" onClick={() => showPairing(true)}>
+      {paired === 0 ? "Use your phone as a controller" : paired === 1 ? "1 phone connected" : `${paired} phones connected`}
+    </button>
+  );
+}
 
 function Stars({ count, size = "" }) {
   return (
@@ -20,12 +34,18 @@ function Stars({ count, size = "" }) {
   );
 }
 
+/** "Phone vs keyboard": what each side would be playing with. */
+function versusLine(pads) {
+  const line = `${pads[0] ? padName(pads[0]) : "mouse"} vs ${pads[1] ? padName(pads[1]) : "keyboard"}`;
+  return line[0].toUpperCase() + line.slice(1);
+}
+
 function MenuScreen() {
   const best = useStore((state) => state.best);
   const unlocked = useStore((state) => state.unlocked);
   const stars = useStore((state) => state.stars);
   const { startKeepUp, toMap, startVersus, openOnline } = useStore((state) => state.api);
-  const pads = usePadStatus((state) => state.count);
+  const pads = usePadStatus((state) => state.ids);
   const beatenAll = unlocked >= STAGES.length;
   const totalStars = Object.values(stars).reduce((a, b) => a + b, 0);
   return (
@@ -55,7 +75,7 @@ function MenuScreen() {
           <button className="btn btn-mode" onClick={startVersus}>
             <span className="mode-name">Two players</span>
             <span className="mode-desc">
-              {pads >= 2 ? "Controller vs controller" : pads === 1 ? "Controller vs keyboard" : "Mouse vs keyboard"}
+              {versusLine(pads)}
             </span>
           </button>
           <button className="btn btn-mode" onClick={startKeepUp}>
@@ -66,7 +86,14 @@ function MenuScreen() {
           </button>
         </div>
 
-        {pads > 0 ? (
+        <PhoneButton />
+
+        {isPhone(pads[0]) ? (
+          <p className="howto">
+            Drag on your phone to move, swipe fast to smash. Hold Curve, Loop
+            or Chop through the hit.
+          </p>
+        ) : pads.length > 0 ? (
           <p className="howto">
             Left stick moves, right stick swings: flick it across to smash,
             push it up to lob.
@@ -322,13 +349,20 @@ function OnlineScreen() {
 
 function PauseScreen() {
   const { togglePause, toMenu } = useStore((state) => state.api);
+  const missing = usePhones((state) => state.seats.indexOf("off"));
   return (
     <div className="screen screen-dim">
       <div className="panel">
         <h2 className="subtitle">Paused</h2>
+        {missing >= 0 && (
+          <p className="matchover-sub" role="status">
+            Phone {missing + 1} stopped answering. Wake it to carry on.
+          </p>
+        )}
         <button className="btn btn-primary" onClick={togglePause} data-pad-back>
           Resume
         </button>
+        <PhoneButton />
         <button className="btn btn-ghost" onClick={toMenu}>
           Quit to menu
         </button>
@@ -507,6 +541,14 @@ function LocalOverScreen() {
 
 export default function Screens() {
   const phase = useStore((state) => state.phase);
+  const pairing = usePhones((state) => state.pairing);
+  if (pairing && (phase === "menu" || phase === "paused")) {
+    return (
+      <Suspense fallback={null}>
+        <PhoneScreen />
+      </Suspense>
+    );
+  }
   if (phase === "menu") return <MenuScreen />;
   if (phase === "map") return <MapScreen />;
   if (phase === "online") return <OnlineScreen />;
