@@ -1,6 +1,6 @@
 import { MAX_LEVEL } from "../game/levels.js";
 import { useEffect, useState } from "react";
-import { STAGES } from "../game/stages.js";
+import { STAGES, placeOf, windArrow } from "../game/stages.js";
 import { useStore, useLevel } from "../game/store.js";
 import { PauseIcon, PlayIcon, SoundIcon, MutedIcon, StepInIcon, StepBackIcon } from "./icons.jsx";
 import { touchHeld, releaseTouch, prefersTouch } from "../game/touchControls.js";
@@ -92,6 +92,7 @@ function MatchHUD() {
   const match = useStore((state) => state.match);
   const online = useStore((state) => state.online);
   const stage = mode === "adventure" ? STAGES[stageIndex] : null;
+  const place = useStore(placeOf);
   const guest = mode === "online" && online.role === "guest";
   const them = online.peerName || "Them";
   const p1Name = mode === "versus" ? "P1" : mode === "online" ? (guest ? them : "You") : "You";
@@ -99,10 +100,12 @@ function MatchHUD() {
 
   return (
     <div className="hud-match">
-      {stage && (
+      {place && (
         <div className="hud-stage">
-          {stage.name}
-          {stage.modifier && <span className="tag">{stage.modifier}</span>}
+          {place.name}
+          {place.modifier && (
+            <span className="tag">{place.modifier} {windArrow(place, guest)}</span>
+          )}
         </div>
       )}
       {mode === "online" && (

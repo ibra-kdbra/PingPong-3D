@@ -35,7 +35,10 @@ talk back after points, and progress is saved locally.
 Create a room, send the six-letter code to a friend, and play a full match
 peer-to-peer over WebRTC — no game server. The host runs the authoritative
 physics; the guest sees a mirrored view with its own paddle predicted
-locally and the ball smoothed between 30 Hz snapshots. Rematch is a
+locally and the ball smoothed between 30 Hz snapshots. The host picks
+where to play: any of the twelve adventure arenas, twist and all, whether
+or not they have been unlocked there, and somewhere else for the rematch
+if you like. Rematch is a
 two-way handshake; a dropped connection ends the match cleanly. Design
 notes: [NETPLAY.md](NETPLAY.md).
 
@@ -319,6 +322,7 @@ src/
 ├── ui/
 │   ├── HUD.jsx       # mode-aware HUD: scoreboard, lives, combo, banners
 │   ├── Screens.jsx   # menu, adventure map, online lobby, pause, endings
+│   ├── ArenaPicker.jsx # where to play online
 │   ├── PhoneScreen.jsx # pairing: QR code and connected phones
 │   ├── PadApp.jsx    # the page a phone opens (pad.html)
 │   ├── Logo.jsx      # the mark, inline SVG
@@ -335,7 +339,7 @@ tests/
 ├── gamepad.test.mjs    # controllers: deadzones, sticks, stepping, players
 ├── phone.test.mjs      # phones: pairing, dropping out and back, swipe feel
 ├── timing.test.mjs     # the same swing, camera and wind at 30 to 240 fps
-├── validation.test.mjs # whole matches on every stage: sane, finite, winnable
+├── validation.test.mjs # whole matches on every stage: sane, finite, winnable, fair
 └── net.test.mjs        # online: handshake, inputs, snapshots, pauses, rematch
 ```
 
@@ -343,11 +347,12 @@ Deploys: every push to `main` builds, tests and publishes to GitHub Pages via `.
 
 ## Roadmap
 
-- [ ] Online: choose a stage/physics twist for the room; spectators
+- [ ] Online: spectators
 - [ ] Tournament mode: best-of-3 sets, seeded brackets
 - [ ] Replays of match points
 - [x] Gamepad support
 - [x] Phones as controllers
+- [x] Online: choose the arena
 
 ## License
 

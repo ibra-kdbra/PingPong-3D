@@ -15,6 +15,7 @@
 import {
   GRAVITY, TABLE, DEPTH, PADDLE_RANGE_X, MAX_SWING, flyBall, bounceBall,
 } from "../game/match.js";
+import { arenaById } from "../game/stages.js";
 
 export const PROTOCOL_VERSION = 4;
 const SNAPSHOT_INTERVAL = 1 / 30;
@@ -36,12 +37,33 @@ export const HEARTBEAT_MS = 1000;
 /** A number off the wire, kept in range; junk reads as zero. */
 const within = (v, limit) => Math.max(-limit, Math.min(limit, +v || 0));
 
+/**
+ * The match settings a host sends, checked: the guest flies the ball and
+ * builds the net from these. The limits are well outside any arena's.
+ */
+const CFG = {
+  gravity: { fallback: GRAVITY, min: -100, max: -1 },
+  netHeight: { fallback: TABLE.NET_HEIGHT, min: 0, max: 5 },
+  wind: { fallback: 0, min: -30, max: 30 },
+  restitution: { fallback: 0.82, min: 0, max: 1 },
+  winScore: { fallback: 7, min: 1, max: 99 },
+};
+const readCfg = (cfg) =>
+  Object.fromEntries(
+    Object.entries(CFG).map(([key, { fallback, min, max }]) => {
+      const v = cfg?.[key];
+      return [key, Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback];
+    })
+  );
+
 const EVENT_TYPES = ["serve", "hit", "bounce", "net", "netcord", "point", "over"];
 const evIndex = (t) => EVENT_TYPES.indexOf(t);
 
-export function createHost({ transport, match, name = "Host", now = () => performance.now() / 1000 }) {
+export function createHost({ transport, match, arena, name = "Host", now = () => performance.now() / 1000 }) {
   const state = {
     connected: false,
+    /** Id of the arena this match is in (game/stages.js). */
+    arena: arenaById(arena).id,
     peerName: "",
     latency: 0,
     rematch: { me: false, them: false },
@@ -109,6 +131,7 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
           v: PROTOCOL_VERSION,
           name,
           cfg: current.state.config,
+          arena: state.arena,
         });
         emit("joined", state.peerName);
         break;
@@ -194,12 +217,17 @@ export function createHost({ transport, match, name = "Host", now = () => perfor
       pingIfDue(t);
     },
     heartbeat,
-    /** Swap in a fresh engine (rematch) and tell the guest. */
-    restart(newMatch) {
+    /** Swap in a fresh engine (rematch), here or elsewhere, and tell the guest. */
+    restart(newMatch, arena = state.arena) {
       current = newMatch;
+      state.arena = arenaById(arena).id;
       state.rematch.me = false;
       state.rematch.them = false;
-      transport.send({ t: "restart", n: snapSeq, cfg: current.state.config });
+      transport.send({ t: "restart", n: snapSeq, cfg: current.state.config, arena: state.arena });
+    },
+    /** Tell the guest where a rematch would be, before they agree to one. */
+    announceArena(id) {
+      if (state.connected) transport.send({ t: "arena", id });
     },
     requestRematch() {
       state.rematch.me = true;
@@ -227,7 +255,8 @@ export function createGuest({ transport, name = "Guest", now = () => performance
     scores: [0, 0],
     rally: 0,
     paused: false,
-    cfg: { gravity: GRAVITY, netHeight: TABLE.NET_HEIGHT, wind: 0, restitution: 0.82, winScore: 7 },
+    cfg: readCfg(null),
+    arena: arenaById(null).id,
     rematch: { me: false, them: false },
     error: null,
   };
@@ -289,7 +318,8 @@ export function createGuest({ transport, name = "Guest", now = () => performance
       case "welcome":
         state.connected = true;
         state.peerName = String(m.name || "Host").slice(0, 16);
-        if (m.cfg) state.cfg = { ...state.cfg, ...m.cfg };
+        state.cfg = readCfg(m.cfg);
+        state.arena = arenaById(m.arena).id;
         emit("joined", state.peerName);
         break;
       case "bye":
@@ -348,9 +378,13 @@ export function createGuest({ transport, name = "Guest", now = () => performance
         state.scores[1] = 0;
         state.phase = "serve";
         state.rally = 0;
-        if (m.cfg) state.cfg = { ...state.cfg, ...m.cfg };
+        state.cfg = readCfg(m.cfg);
+        state.arena = arenaById(m.arena).id;
         target.has = false;
         emit("restart");
+        break;
+      case "arena":
+        emit("arena", arenaById(m.id).id);
         break;
       case "pause":
         state.paused = !!m.on;
