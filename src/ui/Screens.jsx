@@ -1,11 +1,12 @@
 import { LEVELS } from "../game/levels.js";
-import { STAGES } from "../game/stages.js";
+import { STAGES, arenaById, arenaLabel } from "../game/stages.js";
 import { useStore } from "../game/store.js";
 import { Suspense, lazy, useState } from "react";
 import { LockIcon, BackIcon, StarIcon } from "./icons.jsx";
 import { usePadStatus } from "./usePad.js";
 import { isPhone, padName } from "../game/gamepad.js";
 import { showPairing, usePhones } from "../phone/status.js";
+import ArenaPicker, { ArenaButton } from "./ArenaPicker.jsx";
 import Logo from "./Logo.jsx";
 
 const MAX_STARS = STAGES.length * 3;
@@ -258,7 +259,23 @@ function OnlineScreen() {
     (state) => state.api
   );
   const [code, setCode] = useState("");
+  const [picker, setPicker] = useState("unopened"); // then "open" or "closed"
   const busy = online.status === "creating" || online.status === "joining" || online.status === "waiting";
+
+  if (picker === "open") {
+    return (
+      <div className="screen">
+        <ArenaPicker onClose={() => setPicker("closed")} />
+      </div>
+    );
+  }
+  const arenaButton = (
+    <ArenaButton
+      label="Arena for your room"
+      onClick={() => setPicker("open")}
+      autoFocus={picker === "closed"}
+    />
+  );
 
   return (
     <div className="screen">
@@ -292,10 +309,12 @@ function OnlineScreen() {
                   ? "Opening the room…"
                   : "Waiting for them to join…")}
             </p>
+            {arenaButton}
             <button className="btn btn-ghost" onClick={leaveOnline}>Cancel</button>
           </div>
         ) : (
           <>
+            {!busy && arenaButton}
             <button className="btn btn-primary" onClick={hostRoom} disabled={busy}>
               Create a room
             </button>
@@ -336,7 +355,7 @@ function OnlineScreen() {
         )}
         <RelaySettings />
         <p className="howto howto-quiet">
-          Peer-to-peer over WebRTC · first to 7 · the host serves first
+          Peer-to-peer over WebRTC · first to 7 · the host picks the arena and serves first
           <br />
           <span className="build">
             build {typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "dev"}
@@ -408,12 +427,21 @@ function OnlineOverScreen() {
   const winner = useStore((state) => state.matchWinner);
   const bestRally = useStore((state) => state.bestRally);
   const { onlineRematch, leaveOnline } = useStore((state) => state.api);
+  const [picker, setPicker] = useState("unopened"); // then "open" or "closed"
+  const next = arenaById(online.nextArena);
   const me = online.role === "guest" ? 2 : 1;
   const mine = me === 1 ? match.p1 : match.p2;
   const theirs = me === 1 ? match.p2 : match.p1;
   const lost = online.status === "lost";
   const won = winner === me;
   const them = online.peerName || "Your friend";
+  if (picker === "open" && !lost) {
+    return (
+      <div className="screen screen-dim">
+        <ArenaPicker onClose={() => setPicker("closed")} />
+      </div>
+    );
+  }
   return (
     <div className="screen screen-dim">
       <div className="panel">
@@ -439,6 +467,18 @@ function OnlineOverScreen() {
                 ? `${them} wants a rematch — go`
                 : "Rematch"}
           </button>
+        )}
+        {!lost && me === 1 && (
+          <ArenaButton
+            label="Arena for the rematch"
+            onClick={() => setPicker("open")}
+            autoFocus={picker === "closed"}
+          />
+        )}
+        {!lost && me === 2 && next.id !== online.arena && (
+          <p className="matchover-sub" role="status">
+            {them} moved the rematch to {arenaLabel(next)}.
+          </p>
         )}
         <button className="btn btn-ghost" onClick={leaveOnline} data-pad-back>
           Leave

@@ -30,6 +30,7 @@ const {
 const { parseIceResponse, fetchIceServers, clearIceCache, candidateErrorText } =
   await import("../src/net/ice.js");
 import { createHost, createGuest, PROTOCOL_VERSION } from "../src/net/session.js";
+import { ARENAS, STAGES, VERSUS_THEME, arenaById, placeOf, windArrow } from "../src/game/stages.js";
 
 const STEP = 1 / 120;
 const idle = () => ({ p1x: 0, p1vx: 0, p1aim: 0, p1spin: 0, p1tech: 0, p2x: 0, p2vx: 0, p2aim: 0, p2spin: 0, p2tech: 0 });
@@ -710,4 +711,92 @@ test("snapshots carry both players' depth and the guest's view follows", async (
 
 test("depth changed the wire format, so the protocol version moved", () => {
   assert.equal(PROTOCOL_VERSION, 4);
+});
+
+/** A host in this arena, and a guest who has just joined. */
+function setupIn(arena) {
+  const { a, b, flushAll } = createLoopbackPair();
+  const { id, physics } = arenaById(arena);
+  const c = clock();
+  const match = createMatch({ rng: () => 0.5, ...physics });
+  const host = createHost({ transport: a, match, arena: id, name: "Ann", now: c.now });
+  const guest = createGuest({ transport: b, name: "Bob", now: c.now });
+  const heard = [];
+  guest.on((type, data) => heard.push([type, data]));
+  flushAll();
+  return { a, b, flushAll, match, host, guest, heard };
+}
+
+test("the arenas: twelve, named for the wire, the plain one first", () => {
+  assert.equal(ARENAS.length, STAGES.length);
+  assert.equal(new Set(ARENAS.map((arena) => arena.id)).size, ARENAS.length);
+  for (const { id, modifier, physics, feel } of ARENAS) {
+    assert.match(id, /^[a-z-]+$/);
+    // A twist nobody is told about would just feel broken.
+    assert.equal(Object.keys(physics).length > 0, !!modifier, id);
+    assert.equal(feel === ARENAS[0].feel, !modifier, `${id} says what its twist does`);
+  }
+  assert.deepEqual(ARENAS[0].physics, {});
+  assert.deepEqual(ARENAS[0].theme, VERSUS_THEME, "so a game that names no arena looks as it always did");
+});
+
+test("the guest plays by the arena's physics, and knows where it is", () => {
+  for (const { id, physics } of ARENAS) {
+    const { match, guest } = setupIn(id);
+    assert.equal(guest.state.arena, id);
+    assert.deepEqual(guest.state.cfg, match.state.config);
+    for (const key in physics) assert.equal(guest.state.cfg[key], physics[key], `${id}: ${key}`);
+  }
+});
+
+test("a rematch can move, the guest is told first, and nothing lingers from before", () => {
+  const { host, guest, heard, flushAll } = setupIn("storm-deck");
+  assert.equal(guest.state.cfg.wind, -7);
+  host.announceArena("moon-base");
+  flushAll();
+  assert.deepEqual(heard.at(-1), ["arena", "moon-base"]);
+  assert.equal(guest.state.arena, "storm-deck", "this match hasn't moved");
+  assert.equal(guest.state.cfg.wind, -7);
+  host.restart(createMatch({ rng: () => 0.5, ...arenaById("moon-base").physics }), "moon-base");
+  flushAll();
+  assert.equal(guest.state.arena, "moon-base");
+  assert.equal(guest.state.cfg.gravity, -16);
+  assert.equal(guest.state.cfg.wind, 0);
+  host.restart(createMatch({ rng: () => 0.5 }));
+  flushAll();
+  assert.equal(guest.state.arena, "moon-base", "staying put needs no saying");
+});
+
+test("a game from before arenas, or a made-up one, is played at the plain table", () => {
+  const { a, b, flushAll } = createLoopbackPair();
+  const guest = createGuest({ transport: b, now: () => 0 });
+  const heard = [];
+  guest.on((type, data) => heard.push([type, data]));
+  const welcome = (extra) => {
+    a.send({ t: "welcome", v: PROTOCOL_VERSION, name: "Ann", ...extra });
+    flushAll();
+    return guest.state;
+  };
+  const plain = createMatch().state.config;
+  assert.equal(welcome({ cfg: plain }).arena, "backyard");
+  assert.deepEqual(guest.state.cfg, plain);
+  for (const arena of ["atlantis", 7, null, {}, "__proto__"]) assert.equal(welcome({ arena }).arena, "backyard");
+  a.send({ t: "arena", id: ["x"] });
+  flushAll();
+  assert.deepEqual(heard.at(-1), ["arena", "backyard"]);
+  // Numbers the guest flies the ball by: junk is ignored, the rest kept sane.
+  assert.deepEqual(welcome({ cfg: { gravity: null, wind: "7", netHeight: NaN, restitution: {} } }).cfg, plain);
+  const wild = welcome({ cfg: { gravity: 50, wind: 1e9, netHeight: 1e9, restitution: 5 } }).cfg;
+  assert.ok(wild.gravity < 0 && wild.wind <= 30 && wild.netHeight <= 5 && wild.restitution <= 1);
+});
+
+test("the wind arrow points the way each player sees the ball drift", () => {
+  const online = (arena) => placeOf({ mode: "online", stage: 0, online: { arena } });
+  assert.equal(windArrow(online("rooftop")), "→");
+  assert.equal(windArrow(online("rooftop"), true), "←", "the guest faces the other way");
+  assert.equal(windArrow(online("storm-deck")), "←");
+  assert.equal(windArrow(online("storm-deck"), true), "→");
+  assert.equal(windArrow(online("moon-base")), "");
+  assert.equal(windArrow(placeOf({ mode: "versus", stage: 2, online: { arena: "rooftop" } })), "");
+  assert.equal(placeOf({ mode: "adventure", stage: 4, online: { arena: "rooftop" } }).name, "Moon Base");
 });

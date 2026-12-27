@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { LEVELS, MAX_LEVEL } from "./levels.js";
-import { STAGES, starsFor } from "./stages.js";
+import { ARENAS, STAGES, arenaById, arenaLabel, starsFor } from "./stages.js";
 import { audio } from "./audio.js";
 import { net, resetNet, startHeartbeat } from "../net/current.js";
 import {
@@ -35,6 +35,15 @@ const loadName = () => {
     return localStorage.getItem(NAME_KEY) || "";
   } catch {
     return "";
+  }
+};
+
+const ARENA_KEY = "pingpong3d.arena";
+const loadArena = () => {
+  try {
+    return arenaById(localStorage.getItem(ARENA_KEY)).id;
+  } catch {
+    return ARENAS[0].id;
   }
 };
 
@@ -119,6 +128,10 @@ export const useStore = create((set, get) => {
       latency: 0,
       rematch: { me: false, them: false },
       name: loadName(),
+      /** Where this match is being played (an id from game/stages.js). */
+      arena: ARENAS[0].id,
+      /** Where the next one will be: the host's choice, on both screens. */
+      nextArena: loadArena(),
       /** A TURN relay the player supplied, or null. */
       turn: loadTurn(),
       /** A URL that mints relay credentials on demand, or "". */
@@ -461,8 +474,18 @@ export const useStore = create((set, get) => {
             endpoint: loadEndpoint(),
             relay: null,
             rematch: { me: false, them: false },
+            // As a guest it was showing the host's choice; back to our own.
+            nextArena: loadArena(),
           },
         }));
+      },
+
+      /** The host picks where to play: before a match, or before a rematch. */
+      chooseArena(id) {
+        const arena = arenaById(id).id;
+        save(ARENA_KEY, arena);
+        get().api.setOnline({ nextArena: arena });
+        if (net.role === "host") net.session?.announceArena(arena);
       },
 
       /** Store (or clear) the player's own TURN relay. */
@@ -517,10 +540,11 @@ export const useStore = create((set, get) => {
         net.transport = transport;
         api.setOnline({ role });
         const name = online.name || (role === "host" ? "Host" : "Guest");
-        if (role === "host") net.match = createMatch({ winScore: 7 });
+        const arena = arenaById(online.nextArena);
+        if (role === "host") net.match = createMatch({ winScore: 7, ...arena.physics });
         const session =
           role === "host"
-            ? createHost({ transport, match: net.match, name })
+            ? createHost({ transport, match: net.match, arena: arena.id, name })
             : createGuest({ transport, name });
         net.session = session;
         startHeartbeat(session);
@@ -529,7 +553,14 @@ export const useStore = create((set, get) => {
           if (st.mode !== "online") return;
           if (type === "joined") {
             audio.start();
-            api.setOnline({ status: "connected", peerName: data, rematch: { me: false, them: false } });
+            const here = arenaById(session.state.arena);
+            api.setOnline({
+              status: "connected",
+              peerName: data,
+              rematch: { me: false, them: false },
+              arena: here.id,
+              ...(role === "guest" && { nextArena: here.id }),
+            });
             set((s) => ({
               phase: "playing",
               match: { p1: 0, p2: 0, server: 1 },
@@ -540,21 +571,25 @@ export const useStore = create((set, get) => {
               banner: null,
               matchKey: s.matchKey + 1,
             }));
-            showBanner(`vs ${data}`, role === "host" ? "You serve first" : "They serve first");
+            showBanner(`vs ${data}`, `${arenaLabel(here)} · ${role === "host" ? "you serve" : "they serve"} first`, 2600);
+            // Changed while they were connecting: it's for the rematch, then.
+            const { nextArena } = get().online;
+            if (role === "host" && nextArena !== here.id) session.announceArena(nextArena);
           } else if (type === "rematch") {
             api.setOnline({ rematch: { ...data } });
             if (role === "host" && data.me && data.them) api._onlineRestart();
+          } else if (type === "arena") {
+            api.setOnline({ nextArena: data });
           } else if (type === "restart") {
+            api._enterArena(session.state.arena);
             set((s) => ({
               phase: "playing",
               match: { p1: 0, p2: 0, server: 1 },
               matchWinner: 0,
               rally: 0,
               bestRally: 0,
-              banner: null,
               matchKey: s.matchKey + 1,
             }));
-            api.setOnline({ rematch: { me: false, them: false } });
           } else if (type === "pause") {
             set({ phase: data ? "paused" : "playing" });
           } else if (type === "error") {
@@ -569,20 +604,29 @@ export const useStore = create((set, get) => {
         if (role === "host") api.setOnline({ status: "waiting" });
       },
 
+      /** A rematch is starting here. Say where, if it isn't where we just were. */
+      _enterArena(id) {
+        const { api, online } = get();
+        if (id !== online.arena) showBanner(arenaById(id).name, arenaById(id).feel, 2600);
+        else set({ banner: null });
+        api.setOnline({ arena: id, nextArena: id, rematch: { me: false, them: false } });
+      },
+
       _onlineRestart() {
-        const fresh = createMatch({ winScore: 7 });
-        net.session.restart(fresh);
+        const { api, online } = get();
+        const arena = arenaById(online.nextArena);
+        const fresh = createMatch({ winScore: 7, ...arena.physics });
+        net.session.restart(fresh, arena.id);
         net.match = fresh;
+        api._enterArena(arena.id);
         set((s) => ({
           phase: "playing",
           match: { p1: 0, p2: 0, server: 1 },
           matchWinner: 0,
           rally: 0,
           bestRally: 0,
-          banner: null,
           matchKey: s.matchKey + 1,
         }));
-        get().api.setOnline({ rematch: { me: false, them: false } });
       },
 
       async hostRoom() {

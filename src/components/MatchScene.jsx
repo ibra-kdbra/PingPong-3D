@@ -5,7 +5,7 @@ import {
   createMatch, makeAI, TABLE, BALL_RADIUS, TECH, DEPTH, PADDLE_RANGE_X, MAX_SWING,
 } from "../game/match.js";
 import { createSwing } from "../game/timing.js";
-import { STAGES, VERSUS_THEME } from "../game/stages.js";
+import { STAGES, VERSUS_THEME, placeOf } from "../game/stages.js";
 import { useStore } from "../game/store.js";
 import { audio } from "../game/audio.js";
 import { fx, kick } from "../game/fx.js";
@@ -127,8 +127,7 @@ export default function MatchScene() {
     (state) => state.api
   );
   const stage = mode === "adventure" ? STAGES[stageIndex] : null;
-  const theme = stage ? stage.theme : VERSUS_THEME;
-  const physics = stage?.physics ?? {};
+  const theme = useStore(placeOf)?.theme ?? VERSUS_THEME;
   const online = mode === "online";
   const isGuest = online && net.role === "guest";
   const isHost = online && net.role === "host";
@@ -145,7 +144,7 @@ export default function MatchScene() {
           : createMatch({
               ai: stage ? makeAI(stage.ai) : null,
               winScore: stage ? stage.winScore : 7,
-              ...physics,
+              ...stage?.physics,
             }),
     // A new engine per mount; MatchScene is keyed by matchKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps

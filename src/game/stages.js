@@ -143,6 +143,53 @@ export const VERSUS_THEME = {
   grid: ["#2b8fd8", "#173a5e"],
 };
 
+/** What a twist does to play, for two people choosing where to meet. */
+const FEEL = {
+  "Crosswind": "A light push sideways on every ball.",
+  "Low gravity": "Everything floats. Lobs hang forever.",
+  "Bouncy table": "Every bounce comes up high.",
+  "High net": "Flat drives die in it. Loft the ball over.",
+  "Strong wind": "Aim well to one side.",
+  "Dead bounce": "The ball hardly gets up. Step in to reach it.",
+  "Gale wind": "Every shot is blown a long way off its line.",
+};
+
+/**
+ * The same places without their owners: where an online match can be played.
+ * Only the look and the physics carry over; matches there are first to 7.
+ * The first is the plain table. `id` is what the two games send each other.
+ */
+export const ARENAS = STAGES.map(({ name, modifier, theme, physics }) => ({
+  id: name.toLowerCase().replace(/ /g, "-"),
+  name,
+  modifier,
+  theme,
+  physics: physics ?? {},
+  feel: FEEL[modifier] ?? "The standard table, no surprises.",
+}));
+
+/** The arena with this id, or the plain one: ids arrive from other people's games. */
+export const arenaById = (id) => ARENAS.find((arena) => arena.id === id) ?? ARENAS[0];
+
+/** "Rooftop · Crosswind" */
+export const arenaLabel = ({ name, modifier }) => (modifier ? `${name} · ${modifier}` : name);
+
+/** Where the current match is: a stage, an online arena, or null in two-player. */
+export function placeOf({ mode, stage, online }) {
+  if (mode === "adventure") return STAGES[stage];
+  return mode === "online" ? arenaById(online.arena) : null;
+}
+
+/**
+ * Which way the wind blows as this player sees it: "→", "←", or "" for none.
+ * The online guest sits at the far end, so their right is the host's left.
+ */
+export function windArrow(place, mirrored = false) {
+  const wind = place?.physics?.wind;
+  if (!wind) return "";
+  return wind > 0 !== mirrored ? "→" : "←";
+}
+
 /**
  * Star rating for a won stage: 1 for the win, 2 if the opponent was held
  * under half the target, 3 for a shutout.

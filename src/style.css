@@ -1087,6 +1087,42 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Choosing an online arena ---------- */
+
+.arena-swatch {
+  flex: none;
+  width: 34px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid;
+}
+
+.arena-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.arena-btn:hover {
+  background: var(--surface-2);
+}
+
+.arena-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.arena-change {
+  font-size: 0.86em;
+  color: var(--ink-mute);
+}
+
+.panel .stage[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
 /* ---------- Pairing a phone ---------- */
 
 .panel-phone {

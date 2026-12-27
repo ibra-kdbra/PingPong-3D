@@ -35,7 +35,9 @@ rules, physics and feel as local play, from a **statically hosted** game
 | msg | from | rate | payload |
 | --- | --- | --- | --- |
 | `hello` | guest | once | `{ name, version }` |
-| `welcome` | host | once | `{ name, version, winScore }` — version mismatch aborts |
+| `welcome` | host | once | `{ name, version, cfg, arena }` — version mismatch aborts; `cfg` is the match physics, `arena` an id from `game/stages.js` |
+| `restart` | host | rematch | `{ n, cfg, arena }` — a fresh match, here or somewhere else |
+| `arena` | host | on choosing | `{ id }` — where a rematch would be, so the guest knows before agreeing |
 | `input` | guest | every frame | `{ seq, x, vx, aim, spin, tech }` (guest's paddle) |
 | `snap` | host | 30 Hz | `{ t, ball:[x,y,z,vx,vy,vz,sx,ts], p:[x1,vx1,x2,vx2], phase, srv, sc:[a,b], rally }` |
 | `ev` | host | on event | `{ list:[[type,a,b,c]…] }` — hits, bounces, points, net cords, over |
@@ -62,6 +64,23 @@ Each player sees the table from *their* end. The guest's scene group is
 rotated 180° and its pointer x is mirrored before sending, so "move
 right" is right on both screens. HUD labels are "You / Them" on both
 sides; scores are shown from each player's own perspective.
+
+## Arenas
+
+The host picks one before opening the room, while waiting, or before a
+rematch. Its physics go to the guest as numbers in `cfg`, because the guest
+flies its shadow ball by them; the `arena` id only decides the name and the
+colours. Both are checked on arrival: an unknown id is the plain table, and
+the numbers are kept within limits.
+
+That split is why arenas needed no new protocol version. A guest from before
+them still plays the right physics, in the old colours, and a host from
+before them sends no id, which reads as the plain table.
+
+Wind blows along the table's own axis, so one player's right is the other's
+left. The arrow in the HUD is drawn for whoever is looking at it, and
+`validation.test.mjs` plays every arena from both ends to check that neither
+has the better of it.
 
 ## Lifecycle and failure
 

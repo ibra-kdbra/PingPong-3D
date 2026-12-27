@@ -142,3 +142,46 @@ test("the shared flight is the rally's flight, step for step", () => {
   }
   assert.equal(bounced, 1);
 });
+
+test("no arena favours an end: two equal players split the points", () => {
+  // Online, two people meet in these arenas from opposite ends, and the wind
+  // blows one player's right and the other's left. Both ends are played by
+  // the same steady, slightly clumsy player; only the end differs.
+  const player = (end, r) => {
+    let seen = 0;
+    let off = 0;
+    let x = 0;
+    return (ball, live) => {
+      const vz = ball.vz * end;
+      let target = 0;
+      if (live && vz > 0) {
+        if (seen === 0) off = (r() + r() - 1) * 1.8;
+        seen += DT;
+        if (seen > 0.2) target = ball.x + ball.vx * Math.max(0, (DEPTH.HOME - ball.z * end) / vz) + off;
+      } else seen = 0;
+      x += Math.max(-16 * DT, Math.min(16 * DT, target - x));
+      return x;
+    };
+  };
+  const twists = STAGES.filter((stage, i) => i === 0 || stage.physics);
+  for (const stage of twists) {
+    const points = [0, 0];
+    for (let seed = 1; seed <= 40; seed++) {
+      const match = createMatch({ winScore: 7, rng: seededRng(seed * 31), ...stage.physics });
+      const ends = [player(1, seededRng(seed * 17 + 1)), player(-1, seededRng(seed * 29 + 5))];
+      const input = { ...idle(), p1vx: 0, p2vx: 0 };
+      const events = [];
+      while (match.state.phase !== "over") {
+        const live = match.state.phase === "rally";
+        input.p1x = ends[0](match.state.ball, live);
+        input.p2x = ends[1](match.state.ball, live);
+        match.step(DT, input);
+        match.drainEvents(events);
+      }
+      points[0] += match.state.scores[0];
+      points[1] += match.state.scores[1];
+    }
+    const share = points[0] / (points[0] + points[1]);
+    assert.ok(Math.abs(share - 0.5) < 0.1, `${stage.name}: the near end took ${(share * 100).toFixed(0)}% of the points`);
+  }
+});

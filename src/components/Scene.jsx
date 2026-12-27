@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { Sparkles, Stars } from "@react-three/drei";
 import { Suspense, lazy, useEffect } from "react";
 import { MathUtils } from "three";
-import { STAGES, VERSUS_THEME } from "../game/stages.js";
+import { VERSUS_THEME, placeOf } from "../game/stages.js";
 import { useStore, useLevel } from "../game/store.js";
 import { fx } from "../game/fx.js";
 import { ease } from "../game/timing.js";
@@ -112,7 +112,7 @@ export default function Scene() {
   const mode = useStore((state) => state.mode);
   const phase = useStore((state) => state.phase);
   const matchKey = useStore((state) => state.matchKey);
-  const stageIndex = useStore((state) => state.stage);
+  const place = useStore(placeOf);
   const level = useLevel();
   // Any match reset clears leftover shake.
   useEffect(() => {
@@ -123,11 +123,7 @@ export default function Scene() {
     mode !== "keepup" &&
     (phase === "playing" || phase === "paused" || phase === "matchover");
   const guestView = mode === "online" && useStore.getState().online.role === "guest";
-  const theme = inMatch
-    ? mode === "adventure"
-      ? STAGES[stageIndex].theme
-      : VERSUS_THEME
-    : level;
+  const theme = inMatch ? place?.theme ?? VERSUS_THEME : level;
 
   return (
     <>
